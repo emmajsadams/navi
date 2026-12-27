@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { differences, newBackup, pruneBackups, readBackup, restoreBackup } from 
 import { appOrigins } from "../../lib/setup";
 import { parseTokenOptions } from "../../lib/token-command";
 
+vi.setConfig({ testTimeout: 60_000 }); // these zip and unzip for real, which is slow on a busy machine
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 const bearer = `Bearer navi_${"a".repeat(43)}`;
 const request = (headers: Record<string, string> = {}, body = "{}") => new Request("https://navi.test/api/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers }, body });
@@ -90,9 +91,9 @@ beforeAll(() => { work = mkdtempSync(join(tmpdir(), "navi-test-")); });
 afterAll(() => rmSync(work, { recursive: true }));
 /** A database that holds one backup at a time. */
 function database(current: string) {
-  const db = { current, done: [] as string[], broken: "" };
+  const db = { current, done: [] as string[], broken: "", dir: mkdtempSync(join(work, "db-")) };
   const steps = {
-    save: async () => { db.done.push("save"); const path = join(work, `${randomUUID()}.zip`); copyFileSync(db.current, path); return path; },
+    save: async () => { db.done.push("save"); const path = join(db.dir, `${randomUUID()}.zip`); copyFileSync(db.current, path); return path; },
     replace: async (path: string) => {
       db.done.push("replace");
       if (db.broken === "before") throw new Error("offline");
@@ -148,6 +149,38 @@ test("restoring again after a failure still does not bring them back", async () 
     await restoreBackup(wanted, steps);
     expect(live(db.current), broken).toEqual(["phone", "kept"]);
   }
+});
+test("trying one backup after another does not bring back what was revoked before the first", async () => {
+  const { db, steps } = database(now()), beforeAnyToken = zipped({ tasks: [{ _id: "1", title: "a" }] });
+  await restoreBackup(beforeAnyToken, steps);
+  expect(live(db.current)).toEqual([]); // nothing in the database remembers the revocations now
+  expect(await restoreBackup(older(), steps)).toMatchObject({ revoked: 2 });
+  expect(live(db.current)).toEqual(["phone", "kept"]);
+});
+test("a damaged list of revocations stops a restore before anything changes", async () => {
+  const { db, steps } = database(now());
+  writeFileSync(join(db.dir, "revoked.json"), "{");
+  await expect(restoreBackup(older(), steps)).rejects.toThrow(/revoked\.json[^]*Nothing was changed/);
+  expect(db.done).not.toContain("replace");
+});
+test("stopping a restore partway leaves no copy of the data in the temporary folder", async () => {
+  const temp = mkdtempSync(join(tmpdir(), "navi-test-")), dir = mkdtempSync(join(tmpdir(), "navi-test-")), current = now(), wanted = older();
+  try {
+    const script = `import { copyFileSync, readdirSync } from "node:fs"; import { restoreBackup } from ${JSON.stringify(join(process.cwd(), "lib/backup.ts"))};
+      let n = 0; const save = async () => { const to = ${JSON.stringify(dir)} + "/navi-" + n++ + ".zip"; copyFileSync(${JSON.stringify(current)}, to); return to; };
+      restoreBackup(${JSON.stringify(wanted)}, { save, say: () => {}, replace: () => { console.log("importing " + readdirSync(process.env.TMPDIR).filter((f) => f.startsWith("navi-")).length); return new Promise(() => setInterval(() => {}, 1000)); } });`;
+    const file = join(dir, "stop.mts"); writeFileSync(file, script);
+    for (const signal of ["SIGINT", "SIGTERM"] as const) {
+      const child = spawn(process.execPath, ["--import", "tsx", file], { cwd: process.cwd(), env: { ...process.env, TMPDIR: temp }, stdio: ["ignore", "pipe", "pipe"] });
+      let said = ""; child.stderr.on("data", (d) => { said += d; });
+      const ended = new Promise<number | null>((done) => child.on("exit", (code) => done(code)));
+      expect(String(await new Promise((done) => child.stdout.once("data", done))), signal).toContain("importing 1");
+      child.kill(signal);
+      expect(await ended, signal).toBe(signal === "SIGINT" ? 130 : 143);
+      expect(said, signal).toMatch(/What was there before is in .*\.zip/);
+      expect(readdirSync(temp).filter((f) => f.startsWith("navi-")), signal).toEqual([]);
+    }
+  } finally { rmSync(temp, { recursive: true }); rmSync(dir, { recursive: true }); }
 });
 test("restoring the oldest of 30 backups leaves it there", async () => {
   const dir = mkdtempSync(join(tmpdir(), "navi-test-")), whole = zipped({ tasks: [{ _id: "1" }] });
