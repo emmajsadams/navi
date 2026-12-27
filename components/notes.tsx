@@ -1,7 +1,7 @@
 "use client";
 import { ArrowLeft, BookHeart, Eye, Folder, Link2, Paperclip, PenLine, Pin, Plus, Search, Tag, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { flushSync } from "react-dom";
 import Markdown from "react-markdown";
@@ -12,9 +12,11 @@ import { sendFile } from "../lib/upload";
 import { FolderDialog, foldersOf, FolderTree, inFolder, LinkDialog, OrganizeDialog, PinButton, TrashedNotes } from "./note-parts";
 import { CallError, useNavi } from "./provider";
 import { Loading } from "./tasks";
-import { Empty } from "./ui";
+import { Empty, Waiting } from "./ui";
 
 const DIARY = "Diary";
+/** Opens a note, or the list, without asking the server for this same page again. */
+const open = (query = "") => { history.pushState(null, "", `/notes${query}`); scrollTo(0, 0); };
 /** A link's words, with the characters that would end it escaped. */
 const words = (text: string) => text.replace(/[\\[\]`*<>&~]|(?<!\w)_|_(?!\w)/g, "\\$&").replace(/\s+/g, " ").trim();
 /** Where a position in the old text is in the new one. A position inside the changed part goes to its end. */
@@ -28,8 +30,8 @@ function follow(at: number, old: string, now: string) {
 const followAll = (places: Set<{ at: number }>, old: string, now: string) => { for (const place of places) place.at = follow(place.at, old, now); };
 
 export function NotesPage() {
-  const { data, call, attempt, today } = useNavi();
-  const router = useRouter(), openId = useSearchParams().get("id");
+  const { data, problem, call, attempt, today } = useNavi();
+  const openId = useSearchParams().get("id");
   const [search, setSearch] = useState("");
   const [found, setFound] = useState<{ text: string; ids: Set<string>; partial: boolean } | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
@@ -40,25 +42,26 @@ export function NotesPage() {
     const timer = setTimeout(() => { call<{ notes: NoteSummary[]; total: number; partial?: boolean }>("notes", { text, limit: 100 }).then((r) => setFound({ text, ids: new Set(r.notes.map((n) => n.id)), partial: r.notes.length < r.total || !!r.partial }), () => setFound({ text, ids: new Set(), partial: true })); }, 250);
     return () => clearTimeout(timer);
   }, [text, call]);
-  if (!data) return <Loading />;
+  if (!data) return problem || !openId ? <div className="notes"><div className="note-list"><Loading title="Notes" /></div></div>
+    : <div className="notes has-open"><div className="note-list"><Loading title="Notes" /></div><div className="note-pane"><NoteWaiting onClose={() => open()} /></div></div>;
   const terms = text.toLowerCase().split(/\s+/).filter(Boolean);
   const list = data.notes.filter((n) => inFolder(n, folder) && (!text || (found?.text === text && found.ids.has(n.id)) || terms.every((w) => `${n.title} ${n.preview} ${n.tags.join(" ")}`.toLowerCase().includes(w))))
     // A diary reads by date; everything else by what changed last.
     .sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || (folder?.split("/").pop() === DIARY ? b.title.localeCompare(a.title) : b.updatedAt.localeCompare(a.updatedAt)));
   async function openToday() {
     const known = data!.notes.find((n) => n.folder === DIARY && n.title === today);
-    if (known) return router.push(`/notes?id=${known.id}`);
+    if (known) return open(`?id=${known.id}`);
     let made: { id: string; trashed: boolean } | undefined;
     // The same request on every device, so two of them never start two pages for one day.
     const ok = await attempt(async () => {
       made = await call("createNote", { title: today, body: "", folder: DIARY, requestId: `diary:${today}` });
       if (made!.trashed) await call("setTrashed", { type: "note", id: made!.id, trashed: false });
     });
-    if (ok) router.push(`/notes?id=${made!.id}&write=1`);
+    if (ok) open(`?id=${made!.id}&write=1`);
   }
   async function create() {
     let made: { id: string } | undefined;
-    if (await attempt(async () => { made = await call("createNote", { title: "Untitled", body: "", ...(folder ? { folder } : {}), requestId: crypto.randomUUID() }); })) router.push(`/notes?id=${made!.id}&new=1`);
+    if (await attempt(async () => { made = await call("createNote", { title: "Untitled", body: "", ...(folder ? { folder } : {}), requestId: crypto.randomUUID() }); })) open(`?id=${made!.id}&new=1`);
   }
   return <div className={openId ? "notes has-open" : "notes"}>
     <div className="note-list">
@@ -70,7 +73,7 @@ export function NotesPage() {
       </details>
       {view === "trash" ? <TrashedNotes /> : <>
       {folder && <p className="where"><strong>{folder}</strong><button className="link" onClick={() => setView("rename")}>Rename or move</button></p>}
-      <ul className="cards">{list.map((n) => <li key={n.id}><button aria-current={n.id === openId ? "true" : undefined} onClick={() => router.push(`/notes?id=${n.id}`)}>
+      <ul className="cards">{list.map((n) => <li key={n.id}><button aria-current={n.id === openId ? "true" : undefined} onClick={() => open(`?id=${n.id}`)}>
         <strong>{n.pinned && <Pin size={13} fill="currentColor" aria-label="Pinned" />}{n.title}</strong><span>{n.preview.replace(/!?\[((?:\\.|[^\]\\])*)\]\([^)]*\)?/g, (_, name: string) => name.replace(/\\(.)/g, "$1")).replace(/[#*_>`~-]+/g, " ").replace(/\s+/g, " ").trim() || "Empty note"}</span>
         <small>{new Date(n.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}{n.folder && n.folder !== folder && <><Folder size={12} />{n.folder}</>}{n.tags.slice(0, 3).map((t) => <span className="tag" key={t}>{t}</span>)}</small></button></li>)}</ul>
       {text && found?.text === text && found.partial && <p className="hint">Some long notes were not searched all the way through. Add another word to narrow it down.</p>}
@@ -78,14 +81,19 @@ export function NotesPage() {
       </>}
       {view === "rename" && folder && <FolderDialog folder={folder} onClose={() => setView("notes")} onMoved={setFolder} />}
     </div>
-    <div className="note-pane">{openId ? <NoteEditor key={openId} id={openId} onClose={() => router.push("/notes")} /> : <Empty title="Pick a note to read">Or start a new one.</Empty>}</div>
+    <div className="note-pane">{openId ? <NoteEditor key={openId} id={openId} onClose={() => open()} /> : <Empty title="Pick a note to read">Or start a new one.</Empty>}</div>
   </div>;
 }
+
+/** An open note before its text: the title is already known from the list. */
+const NoteWaiting = ({ title, onClose }: { title?: string; onClose: () => void }) => <article className="note">
+  <header><button className="icon back" aria-label="Back to notes" onClick={onClose}><ArrowLeft size={19} /></button></header>
+  {title && <h1 className="note-title">{title}</h1>}<Waiting rows={4} />
+</article>;
 
 type Status = "saved" | "typing" | "saving" | "failed";
 function NoteEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const { call, attempt, toast, data } = useNavi();
-  const router = useRouter();
   const params = useSearchParams(), isNew = params.get("new") === "1";
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -174,7 +182,7 @@ function NoteEditor({ id, onClose }: { id: string; onClose: () => void }) {
     const { title, body } = state.current;
     if (!(await attempt(async () => { made = await call("createNote", { title: title.trim() || "Untitled", body, requestId: crypto.randomUUID() }); }))) return setMoving(false);
     drafts.delete(id);
-    router.replace(`/notes?id=${made!.id}`);
+    history.replaceState(null, "", `/notes?id=${made!.id}`);
   }
   const type = (change: { title?: string; body?: string }) => {
     if (change.body !== undefined) followAll(places.current, state.current.body, change.body);
@@ -226,7 +234,7 @@ function NoteEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const tick = (offset: number) => { const body = state.current.body, line = body.slice(offset).replace(/^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/, (_, open: string, mark: string, close: string) => open + (mark === " " ? "x" : " ") + close); if (!moving && !state.current.blocked) type({ body: body.slice(0, offset) + line }); };
   const card = data?.notes.find((n) => n.id === id), linkedFrom = data?.notes.filter((n) => n.id !== id && n.links?.includes(id)) ?? [];
   if (problem) return <Empty title="Couldn’t open this note">{problem}</Empty>;
-  if (!ready) return <p className="loading" role="status">Loading…</p>;
+  if (!ready) return <NoteWaiting title={card?.title} onClose={onClose} />;
   return <article className="note">
     <header>
       <button className="icon back" aria-label="Back to notes" onClick={onClose}><ArrowLeft size={19} /></button>

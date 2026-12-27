@@ -17,6 +17,7 @@ function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { openedTask, problem, data } = useNavi();
   const [finding, setFinding] = useState(false);
+  // Pages hold no data of their own, so having them ready in full (prefetch) makes going to one immediate.
   const waiting = useSyncExternalStore(drafts.watch, drafts.waiting, drafts.waiting);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -32,7 +33,7 @@ function Frame({ children }: { children: ReactNode }) {
     <nav className="rail" aria-label="Main">
       <Link href="/" className="brand"><Mark /><span>{BRAND}</span></Link>
       <button className="find" onClick={() => setFinding(true)}><Search size={17} aria-hidden /><span>Find</span><kbd>⌘K</kbd></button>
-      {LINKS.map(([href, title, Icon]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}><Icon size={20} aria-hidden /><span>{title}</span></Link>)}
+      {LINKS.map(([href, title, Icon]) => <Link key={href} href={href} prefetch aria-current={path === href ? "page" : undefined}><Icon size={20} aria-hidden /><span>{title}</span></Link>)}
     </nav>
     <main id="main" tabIndex={-1}>{problem && data && <p className="offline" role="alert">{problem} What you see may be out of date.</p>}
       {waiting.map((d) => <p key={d.id} className="offline" role="alert">Changes to “{d.title}” aren’t saved yet. <Link href={`/notes?id=${d.id}`}>Open the note</Link></p>)}
