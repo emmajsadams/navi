@@ -21,10 +21,16 @@ final class NaviUITests: XCTestCase {
         let title = app.descendants(matching: .any)["title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.tap(); title.typeText("Buy stamps")
-        app.switches["Remind me"].switches.firstMatch.tap()
+        // Typing scrolls the form, and a tap while it moves only stops it.
+        let remind = app.switches["Remind me"].switches.firstMatch
+        remind.tap()
+        if !app.staticTexts["When"].waitForExistence(timeout: 3) { remind.tap() }
+        XCTAssertTrue(app.staticTexts["When"].waitForExistence(timeout: 5), "The reminder is on")
         shot("2-new-task")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Buy stamps"].waitForExistence(timeout: 5))
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Buy stamps,")).firstMatch
+        XCTAssertNotNil(row.label.range(of: #"\d:00"#, options: .regularExpression), "The reminder was saved: \(row.label)")
 
         app.buttons["Complete Buy stamps"].tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
