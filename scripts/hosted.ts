@@ -76,12 +76,12 @@ async function main() {
     pruneBackups(folder(target));
   } else if (command === "restore" && args[0]) {
     if (args[1] !== "--replace-everything") throw new Error(`This replaces everything in ${target} with ${args[0]}. Add --replace-everything to go on. What is there now is backed up first.`);
-    const { safety, revoked } = await restoreBackup(args[0], {
+    const { revoked } = await restoreBackup(args[0], {
       save: () => backup(target),
-      replace: () => hosted(target, "import", "--replace-all", "--yes", args[0]),
-      revoke: (rows) => hosted(target, "run", "tokens:revokeAgain", JSON.stringify({ rows })),
+      replace: (path) => hosted(target, "import", "--replace-all", "--yes", path),
+      say: console.log,
     });
-    console.log(`Restored, and every row and file matches.${revoked ? ` ${revoked} revoked since that backup ${revoked === 1 ? "is" : "are"} still revoked.` : ""}\nWhat was there before is in ${safety}`);
+    console.log(`Restored, and every row and file matches.${revoked ? ` ${revoked} revoked since that backup ${revoked === 1 ? "is" : "are"} still revoked.` : ""}`);
   } else throw new Error(USAGE);
 }
 main().catch((error: Error & { stderr?: string | Buffer }) => { console.error(String(error.stderr ?? "").trim() || error.message); process.exitCode = 1; });
