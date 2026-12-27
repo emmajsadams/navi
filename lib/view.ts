@@ -68,4 +68,3 @@ export function layoutDay(events: Shown[], day: string): Placed[] {
   close();
   return out;
 }
-/** 0 new, 0.5 full. Good to a few hours, which is plenty for a small picture. */

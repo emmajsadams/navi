@@ -76,8 +76,9 @@ main:focus { outline: none; }
 .tabs small, .group h2 small { font-family: var(--font-code); font-size: 12.5px; font-weight: 400; color: var(--soft); }
 [aria-pressed="true"]:not(.date) { background: var(--wash); border-color: var(--accent); }
 .segmented { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--raised); }
-.segmented button { min-height: 32px; border: 1px solid transparent; background: none; }
-.segmented button[aria-pressed="true"] { background: var(--panel); border-color: var(--line); font-weight: 700; }
+.segmented button { min-height: 32px; }
+.segmented button:not([aria-pressed="true"]) { border-color: transparent; background: none; }
+.segmented button[aria-pressed="true"] { font-weight: 700; }
 .empty { padding: 34px 20px; text-align: center; color: var(--soft); }
 .empty-title { color: var(--ink); font-weight: 700; }
 
@@ -97,6 +98,7 @@ main:focus { outline: none; }
 .group { margin-bottom: 26px; }
 .group h2 { display: flex; align-items: baseline; gap: 8px; padding: 0 4px 8px; }
 .group ul, .agenda ul:not(:empty), .done ul { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+:is(.group, .agenda, .done) li :focus-visible { outline-offset: -2.5px; } /* inside, or the rounded list would cut it off */
 .task { display: flex; align-items: flex-start; padding: 0 6px; transition: opacity 0.15s; }
 :is(.group, .agenda, .done) li + li { border-top: 1px solid var(--line); }
 .task.working { opacity: 0.4; }

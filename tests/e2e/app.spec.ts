@@ -504,6 +504,29 @@ test("follows docs/design.md: accent, selected and overdue colours keep to their
   await page.locator(".task-main").click();
   await expect(page.getByRole("button", { name: "Trash", exact: true })).not.toHaveCSS("color", late);
 });
+test("keyboard focus is not cut off by a list's rounded corners", async ({ page, device }) => {
+  await device.call("createTasks", { tasks: [{ title: "Water the ferns", dueDate: today() }] });
+  await device.call("createEvents", { timeZone: "America/Los_Angeles", events: [{ title: "Design review", start: `${today()}T13:00`, end: `${today()}T14:30` }] });
+  await page.goto("/");
+  await expect(page.locator(".agenda li a")).toBeVisible();
+  await page.getByRole("button", { name: "Complete Water the ferns" }).focus();
+  for (const row of [page.locator(".task-main"), page.locator(".agenda li a")]) {
+    await page.keyboard.press("Tab");
+    await expect(row).toBeFocused();
+    expect(await row.evaluate((el) => {
+      const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(el), reach = parseFloat(outlineWidth) + parseFloat(outlineOffset);
+      const ring = el.getBoundingClientRect(), list = el.closest("ul")!.getBoundingClientRect();
+      return outlineStyle !== "none" && ring.left - reach >= list.left && ring.right + reach <= list.right && ring.top - reach >= list.top && ring.bottom + reach <= list.bottom;
+    })).toBe(true);
+  }
+});
+test("the chosen option in a switch uses the selected colour", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  for (const path of ["/settings", "/calendar"]) {
+    await page.goto(path);
+    await expect(page.locator('.segmented [aria-pressed="true"]')).toHaveCSS("background-color", "rgb(223, 236, 234)");
+  }
+});
 for (const theme of ["light", "dark"] as const) test(`looks right with a full day, ${theme}`, async ({ page, device }) => {
   const day = today(), on = (n: number) => addDays(day, n);
   await device.call("createTasks", { tasks: [
