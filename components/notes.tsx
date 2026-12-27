@@ -15,8 +15,10 @@ import { Loading } from "./tasks";
 import { Empty, Waiting } from "./ui";
 
 const DIARY = "Diary";
+/** Changing the address alone doesn't change the page, so it must not happen once someone has gone to another one. */
+const here = () => location.pathname === "/notes";
 /** Opens a note, or the list, without asking the server for this same page again. */
-const open = (query = "") => { history.pushState(null, "", `/notes${query}`); scrollTo(0, 0); };
+const open = (query = "") => { if (here()) { history.pushState(null, "", `/notes${query}`); scrollTo(0, 0); } };
 /** A link's words, with the characters that would end it escaped. */
 const words = (text: string) => text.replace(/[\\[\]`*<>&~]|(?<!\w)_|_(?!\w)/g, "\\$&").replace(/\s+/g, " ").trim();
 /** Where a position in the old text is in the new one. A position inside the changed part goes to its end. */
@@ -43,7 +45,7 @@ export function NotesPage() {
     return () => clearTimeout(timer);
   }, [text, call]);
   if (!data) return problem || !openId ? <div className="notes"><div className="note-list"><Loading title="Notes" /></div></div>
-    : <div className="notes has-open"><div className="note-list"><Loading title="Notes" /></div><div className="note-pane"><NoteWaiting onClose={() => open()} /></div></div>;
+    : <div className="notes has-open"><div className="note-list"><Loading title="Notes" silent /></div><div className="note-pane"><NoteWaiting onClose={() => open()} /></div></div>;
   const terms = text.toLowerCase().split(/\s+/).filter(Boolean);
   const list = data.notes.filter((n) => inFolder(n, folder) && (!text || (found?.text === text && found.ids.has(n.id)) || terms.every((w) => `${n.title} ${n.preview} ${n.tags.join(" ")}`.toLowerCase().includes(w))))
     // A diary reads by date; everything else by what changed last.
@@ -182,7 +184,7 @@ function NoteEditor({ id, onClose }: { id: string; onClose: () => void }) {
     const { title, body } = state.current;
     if (!(await attempt(async () => { made = await call("createNote", { title: title.trim() || "Untitled", body, requestId: crypto.randomUUID() }); }))) return setMoving(false);
     drafts.delete(id);
-    history.replaceState(null, "", `/notes?id=${made!.id}`);
+    if (here()) history.replaceState(null, "", `/notes?id=${made!.id}`);
   }
   const type = (change: { title?: string; body?: string }) => {
     if (change.body !== undefined) followAll(places.current, state.current.body, change.body);

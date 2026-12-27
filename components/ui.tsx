@@ -34,8 +34,8 @@ export function Dialog({ title, onClose, children, side = false }: { title: stri
 }
 export function Empty({ title, children }: { title: string; children?: ReactNode }) { return <div className="empty"><p className="empty-title">{title}</p>{children && <p>{children}</p>}</div>; }
 /** Stands in for rows on their way. It stays invisible at first, so a quick answer never flashes it. */
-export function Waiting({ rows = 5 }: { rows?: number }) {
-  return <><p className="unseen" role="status">Loading…</p><div className="ghost" aria-hidden>{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div></>;
+export function Waiting({ rows = 5, silent = false }: { rows?: number; silent?: boolean }) {
+  return <>{!silent && <p className="unseen" role="status">Loading…</p>}<div className="ghost" aria-hidden>{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div></>;
 }
 /** The wires from the app icon (docs/design/icon-light.svg), without its sky. */
 export function Mark({ size = 28 }: { size?: number }) {

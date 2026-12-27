@@ -98,11 +98,11 @@ export function TasksPage() {
       <button className="link" onClick={() => void attempt(() => call("updateTasks", { updates: [{ id: t.id, status: "todo", expectedVersion: t.version }] }))}>Reopen</button></li>)}</ul></details>}
   </>;
 }
-/** The page before its data: the heading where it will be. `line` leaves room for the text under it; `unseen` keeps a heading that will change for screen readers only. */
-export function Loading({ title, line = false, unseen = false }: { title: string; line?: boolean; unseen?: boolean }) {
+/** The page before its data: the heading where it will be. `line` leaves room for the text under it; `unseen` keeps a heading that will change for screen readers only; `silent` is for when something beside it already says it is loading. */
+export function Loading({ title, line = false, unseen = false, silent = false }: { title: string; line?: boolean; unseen?: boolean; silent?: boolean }) {
   const { problem } = useNavi();
   if (problem) return <Empty title="Can’t load Navi">{problem}</Empty>;
-  return <><header className={line ? "waiting-head line" : "waiting-head"}><h1 className={unseen ? "unseen" : undefined}>{title}</h1></header><Waiting /></>;
+  return <><header className={line ? "waiting-head line" : "waiting-head"}><h1 className={unseen ? "unseen" : undefined}>{title}</h1></header><Waiting silent={silent} /></>;
 }
 
 const REPEATS: Recurrence[] = [{ every: 1, unit: "day" }, { every: 1, unit: "weekday" }, { every: 1, unit: "week" }, { every: 2, unit: "week" }, { every: 1, unit: "month" }];

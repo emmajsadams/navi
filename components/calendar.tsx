@@ -9,7 +9,7 @@ import { Loading } from "./tasks";
 import { Dialog } from "./ui";
 import { CalendarLinks } from "./settings";
 
-/** Events last seen for some days, shown while they are checked again. Leaving for the sign-in page reloads everything, which clears it. */
+/** Events last seen for some days, shown while they are checked again. Changing an event here forgets them. Leaving for the sign-in page reloads everything, which clears it. */
 const seen = new Map<string, Shown[]>();
 /** Events overlapping from..to on this device's clock. Null until loaded; with keep, the previous days' events until then. */
 export function useEvents(from: string, to: string, keep = false) {
@@ -188,7 +188,7 @@ function EventDialog({ draft, onClose }: { draft: Draft; onClose: () => void }) 
       }
     });
     setSaving(false);
-    if (ok) onClose();
+    if (ok) { seen.clear(); onClose(); }
   }
   const type = form.allDay ? "date" : "datetime-local";
   return <Dialog title={old ? "Edit event" : "New event"} onClose={close}>
@@ -206,7 +206,7 @@ function EventDialog({ draft, onClose }: { draft: Draft; onClose: () => void }) 
       <label className="wide">Location<input value={form.location} maxLength={500} onChange={(e) => set({ location: e.target.value })} /></label>
       <label className="wide">Notes<textarea rows={3} value={form.description} onChange={(e) => set({ description: e.target.value })} /></label>
       <footer className="wide">
-        {old ? <button type="button" onClick={async () => { if (await attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: true }))) { onClose(); toast(`Moved to trash: ${old.title}`, { action: { label: "Undo", run: () => void attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: false })) } }); } }}><Trash2 size={16} />{old.recurrence ? "Trash all" : "Trash"}</button> : <span />}
+        {old ? <button type="button" onClick={async () => { if (await attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: true }))) { seen.clear(); onClose(); toast(`Moved to trash: ${old.title}`, { action: { label: "Undo", run: () => void attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: false }).finally(() => seen.clear())) } }); } }}><Trash2 size={16} />{old.recurrence ? "Trash all" : "Trash"}</button> : <span />}
         <button className="primary" disabled={saving || bad || !form.title.trim() || (!!old && !dirty)}>{saving ? "Saving…" : "Save"}</button>
       </footer>
     </form>

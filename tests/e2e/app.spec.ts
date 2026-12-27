@@ -93,15 +93,42 @@ test("moving between pages shows what is already loaded, without asking the serv
   await expect(page.locator(".cards strong")).toBeVisible();
 });
 
-test("going back closes the task that was open", async ({ page, device }) => {
+test("going back closes the task or search that was open", async ({ page, device }) => {
   await device.call("createTasks", { tasks: [{ title: "Water the plants", dueDate: today() }] });
   await page.goto("/tasks");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" }).click();
+  await expect(page.locator(".today-head")).toBeVisible();
   await page.getByText("Water the plants").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" }).click();
+  await expect(page.locator(".today-head")).toBeVisible();
+  await page.getByRole("button", { name: "Find" }).click();
+  await expect(page.getByRole("dialog", { name: "Find" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+for (const action of ["createNote", "setTrashed"] as const) test(`leaving Notes before ${action} finishes stays on the new page`, async ({ page, device }) => {
+  await device.call("createTasks", { tasks: [{ title: "Water the plants", dueDate: today() }] });
+  const { id } = await device.call<{ id: string }>("createNote", { title: "Tide times", body: "High at noon" });
+  await page.goto(action === "createNote" ? "/notes" : `/notes?id=${id}`);
+  let answer = () => {};
+  const held = new Promise<void>((done) => { answer = done; });
+  await page.route("**/api/navi", async (route) => { if (route.request().postData()?.includes(action)) await held; await route.continue(); });
+  await page.getByRole("button", { name: action === "createNote" ? "New note" : "Move note to trash" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Tasks" }).click();
+  await page.getByText("Water the plants").click();
+  await page.getByLabel("Details").fill("Twice a week");
+  const saved = page.waitForResponse((r) => !!r.request().postData()?.includes(action));
+  answer();
+  await saved;
+  await page.waitForTimeout(1500); // the address used to change after the refresh that follows
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(page.getByLabel("Details")).toHaveValue("Twice a week");
 });
 
 test("a slow first load shows the page's heading and quiet placeholder rows", async ({ page }) => {
