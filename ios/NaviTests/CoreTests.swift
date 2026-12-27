@@ -20,6 +20,15 @@ final class CoreTests: XCTestCase {
         }
     }
 
+    /// Apple refuses uploads that use UserDefaults without saying why.
+    func testPrivacyFileExplainsSavedSettings() throws {
+        let file = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any])
+        XCTAssertEqual(info["NSPrivacyTracking"] as? Bool, false)
+        let used = try XCTUnwrap(info["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        XCTAssertEqual(used.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" }?["NSPrivacyAccessedAPITypeReasons"] as? [String], ["CA92.1"])
+    }
+
     func testPairingLink() {
         let good = Connection(link: URL(string: "navi://connect?url=https%3A%2F%2Fmac.example.ts.net%3A8447%2Fmcp&token=\(secret)")!)
         XCTAssertEqual(good?.url.absoluteString, "https://mac.example.ts.net:8447/mcp")
