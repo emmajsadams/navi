@@ -141,7 +141,12 @@ export default defineSchema({
     subject: v.string(),
     name: v.string(),
     timeZone: v.string(),
+    readOnly: v.optional(v.boolean()),
+    expiresAt: v.optional(v.number()),
     lastUsedAt: v.optional(v.number()),
     revokedAt: v.optional(v.number()),
   }).index("by_hash", ["hash"]),
+
+  // Requests per token in the current minute, spread over several rows so that requests at the same moment do not wait for each other.
+  tokenUse: defineTable({ token: v.id("accessTokens"), shard: v.number(), minute: v.number(), used: v.number() }).index("by_token", ["token", "shard"]),
 });

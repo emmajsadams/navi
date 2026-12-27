@@ -9,6 +9,8 @@ export const fail = (message: string): never => { throw new ConvexError(message)
 export async function requireOwner(ctx: QueryCtx) {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) return fail("Unauthenticated");
+  // Every change goes through here with a database it can write to, so a read-only device cannot change anything whatever it calls.
+  if (identity.access === "read" && "insert" in ctx.db) return fail("This device can only read Navi, so nothing was changed");
   return identity.tokenIdentifier;
 }
 

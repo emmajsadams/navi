@@ -42,4 +42,4 @@ The browser keeps the device token in a cookie that page scripts cannot read. Th
 
 The cookie holds the token itself, and cookies are shared between ports on one host name. So another web app you run on the same Mac, or serve on another port of the same Tailscale name, receives it too. Only run apps there that you trust with your Navi data.
 
-Without `NAVI_SITE_URL` (as on the Vercel deployment) every page says setup is unavailable and holds no data.
+Without `NAVI_SITE_URL` (as on the production Vercel site, see [hosting.md](hosting.md)) every page says setup is unavailable and holds no data.

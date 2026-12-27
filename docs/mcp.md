@@ -46,9 +46,9 @@ Backups go to `~/Library/Application Support/Navi/backups`, and the newest 30 ar
     pnpm navi:token list
     pnpm navi:token revoke laptop
 
-Each device gets its own token, only its hash is stored, and the name shows up in the change history. Every token has full access to your data. A reminder (`remindAt`) is stored by Navi and shown by the [iPhone app](ios.md); without that app paired, nothing goes off.
+Each device gets its own token, only its hash is stored, and the name shows up in the change history. A token has full access to your data unless you add `--read-only`, and works until revoked unless you add `--days 30`. A reminder (`remindAt`) is stored by Navi and shown by the [iPhone app](ios.md); without that app paired, nothing goes off.
 
-The Claude and ChatGPT phone apps cannot connect: their connectors run on servers outside your tailnet.
+The Claude and ChatGPT phone apps cannot connect: their connectors run on servers outside your tailnet. A [hosted version](hosting.md) is being built.
 
 To stop sharing: `tailscale serve --https=8447 off`.
 

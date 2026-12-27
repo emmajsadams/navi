@@ -8,6 +8,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { drafts, editing, inTurn, push } from "../lib/drafts";
 import type { Note, NoteSummary } from "../lib/view";
+import { sendFile } from "../lib/upload";
 import { FolderDialog, foldersOf, FolderTree, inFolder, LinkDialog, OrganizeDialog, PinButton, TrashedNotes } from "./note-parts";
 import { CallError, useNavi } from "./provider";
 import { Loading } from "./tasks";
@@ -211,9 +212,7 @@ function NoteEditor({ id, onClose }: { id: string; onClose: () => void }) {
     for (const file of files) {
       setAdding((n) => n + 1);
       try {
-        const answer = await fetch("/api/files", { method: "POST", headers: { "content-type": file.type || "application/octet-stream", "x-file-name": encodeURIComponent(file.name) }, body: file });
-        const { value, error } = (await answer.json().catch(() => ({}))) as { value?: { id: string; name: string; type: string }; error?: string };
-        if (!value) throw new Error(error ?? "This file could not be added.");
+        const value = await sendFile(file, call);
         while (composing.current && !state.current.left) await new Promise((done) => setTimeout(done, 100)); // or the word would be typed twice
         if (state.current.left || state.current.blocked) throw new Error(`${file.name} was not added, because the note was closed or changed first.`);
         place(`${value.type.startsWith("image/") ? "!" : ""}[${words(value.name)}](/files/${value.id})\n`, spot.at);

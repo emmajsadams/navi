@@ -10,4 +10,4 @@ All of them end as an identity signed with the same key. Convex verifies it, and
 
 ## Clerk
 
-The web app used Clerk until it moved to device tokens, because Clerk needs a hosted account and could not open the local database. `convex/auth.config.ts` still accepts a Clerk issuer through `CLERK_JWT_ISSUER_DOMAIN` for a possible hosted version (issue #5). `pnpm navi:setup` sets it to `none`, which accepts nobody.
+The web app used Clerk until it moved to device tokens, because Clerk needs a hosted account and could not open the local database. `convex/auth.config.ts` still accepts a Clerk issuer through `CLERK_JWT_ISSUER_DOMAIN` for a [hosted version](hosting.md) (issue #5). `pnpm navi:setup` sets it to `none`, which accepts nobody.

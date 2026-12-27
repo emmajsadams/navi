@@ -83,7 +83,7 @@ export function NaviProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const tick = () => { if (document.visibilityState === "visible") { setToday(localDay()); void refresh(); } };
     tick();
-    const timer = setInterval(tick, 3000);
+    const timer = setInterval(tick, Number(process.env.NAVI_CHECK_MS));
     document.addEventListener("visibilitychange", tick);
     window.addEventListener("focus", tick);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); };

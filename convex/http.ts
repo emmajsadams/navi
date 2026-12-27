@@ -4,6 +4,7 @@ import { httpRouter } from "convex/server";
 import { ConvexError } from "convex/values";
 import { addDays, toICS } from "../lib/calendar";
 import { dateIn, sha256, signOwner } from "../lib/token";
+import { describeFailure } from "../lib/log";
 import { createServer, type Backend } from "../mcp/server";
 import { api, internal } from "./_generated/api";
 import { MAX_FILE } from "./files";
@@ -16,10 +17,11 @@ async function authenticate(ctx: ActionCtx, request: Request) {
   const secret = /^Bearer ((?:navi|luma)_[A-Za-z0-9_-]{43})$/.exec(request.headers.get("authorization") ?? "")?.[1];
   return secret ? await ctx.runMutation(internal.tokens.authenticate, { hash: await sha256(secret) }) : null;
 }
+const BUSY = "Too many requests from this device. Wait a minute and try again", LATER = { "retry-after": "60" };
 /** Data calls go through the same verified-identity checks as everything else. */
-async function connect(subject: string) {
+async function connect(token: { subject: string; readOnly: boolean }) {
   const convex = new ConvexHttpClient(process.env.CONVEX_CLOUD_URL!, { logger: false });
-  convex.setAuth(await signOwner(atob(process.env.NAVI_SIGNING_KEY!), subject, "5m"));
+  convex.setAuth(await signOwner(atob(process.env.NAVI_SIGNING_KEY!), token.subject, "5m", token.readOnly));
   return convex as unknown as Backend;
 }
 
@@ -27,12 +29,13 @@ async function connect(subject: string) {
 const mcp = httpAction(async (ctx, request) => {
   const token = await authenticate(ctx, request);
   if (!token) return refuse(401, "Missing, invalid or revoked Navi access token", { "www-authenticate": "Bearer" });
+  if (token === "busy") return refuse(429, BUSY, LATER);
   if (request.method !== "POST") return refuse(405, "Use POST", { allow: "POST" });
   const body = await request.text();
   if (body.length > 2_000_000) return refuse(413, "Request too large");
 
   let client: Promise<Backend> | undefined;
-  const server = createServer({ backend: () => (client ??= connect(token.subject)), today: () => dateIn(token.timeZone), timeZone: () => token.timeZone, actor: token.name });
+  const server = createServer({ backend: () => (client ??= connect(token)), today: () => dateIn(token.timeZone), timeZone: () => token.timeZone, actor: token.name, readOnly: token.readOnly });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   return transport.handleRequest(new Request(request.url, { method: "POST", headers: request.headers, body }));
@@ -41,39 +44,43 @@ const mcp = httpAction(async (ctx, request) => {
 const queries = { snapshot: api.web.snapshot, note: api.notes.get, notes: api.notes.find, events: api.events.find, event: api.events.get, feeds: api.feeds.list };
 const mutations = {
   createTasks: api.tasks.create, updateTasks: api.tasks.update, createNote: api.notes.create, updateNote: api.notes.update, moveFolder: api.notes.moveFolder,
-  createEvents: api.events.create, updateEvents: api.events.update, setTrashed: api.workspace.setTrashed, createFeed: api.feeds.create, revokeFeed: api.feeds.revoke,
+  createEvents: api.events.create, updateEvents: api.events.update, setTrashed: api.workspace.setTrashed, createFeed: api.feeds.create, revokeFeed: api.feeds.revoke, uploadUrl: api.files.uploadUrl, addFile: api.files.add,
 };
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
+const READ_ONLY = "This device can only read Navi, so nothing was changed.";
 const own = <T extends object>(from: T, key: unknown) => (typeof key === "string" && Object.hasOwn(from, key) ? from[key as keyof T] : undefined);
 
 /** What the web app's server calls. Same tokens as MCP; only the functions above can be reached. */
 const web = httpAction(async (ctx, request) => {
-  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const token = await authenticate(ctx, request);
   if (!token) return json(401, { error: "Signed out" });
+  if (token === "busy") return json(429, { error: `${BUSY}.` }, LATER);
   const text = await request.text();
   if (text.length > 2_000_000) return json(413, { error: "Too large to save" });
   let call: { fn?: unknown; args?: unknown };
   try { call = JSON.parse(text); } catch { return json(400, { error: "Bad request" }); }
   const query = own(queries, call?.fn), mutation = own(mutations, call?.fn);
   if (!query && !mutation) return json(400, { error: "Unknown function" });
+  if (mutation && token.readOnly) return json(403, { error: READ_ONLY });
   const args = { ...(call.args as object) } as Record<string, unknown>;
-  if (mutation && !/Feed$/.test(call.fn as string)) args.actor = token.name;
+  if (mutation && !/Feed$|File$|^uploadUrl$/.test(call.fn as string)) args.actor = token.name;
   if (call.fn === "updateTasks") args.today = dateIn(token.timeZone);
   try {
-    const db = await connect(token.subject);
+    const db = await connect(token);
     return json(200, { value: query ? await db.query(query, args as never) : await db.mutation(mutation!, args as never) });
   } catch (cause) {
     if (cause instanceof ConvexError) return json(409, { error: String(cause.data) });
-    console.error(`[navi] web ${String(call.fn)} failed`, cause);
+    console.error(`[navi] web ${String(call.fn)} failed: ${describeFailure(cause)}`);
     return json(500, { error: "Navi could not complete this. It may not have been saved." });
   }
 });
 
 /** Images and files in notes. The same tokens as everything else; the owner is checked by the functions called. */
 const upload = httpAction(async (ctx, request) => {
-  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const token = await authenticate(ctx, request);
   if (!token) return json(401, { error: "Signed out" });
+  if (token === "busy") return json(429, { error: `${BUSY}.` }, LATER);
+  if (token.readOnly) return json(403, { error: READ_ONLY });
   const bytes = await request.arrayBuffer();
   if (!bytes.byteLength) return json(400, { error: "This file is empty" });
   if (bytes.byteLength > MAX_FILE) return json(413, { error: "Files can be at most 20 MB" });
@@ -81,16 +88,17 @@ const upload = httpAction(async (ctx, request) => {
   let name = "file";
   try { name = decodeURIComponent(request.headers.get("x-file-name") ?? "file"); } catch { /* keep the default */ }
   const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  const db = await connect(token.subject), known = await db.query(api.files.byHash, { hash });
+  const db = await connect(token), known = await db.query(api.files.byHash, { hash });
   if (known) return json(200, { value: known });
   const storageId = await ctx.storage.store(new Blob([bytes], { type }));
   try { return json(200, { value: await db.mutation(api.files.add, { storageId, name, type, hash }) }); }
-  catch (cause) { await ctx.storage.delete(storageId); console.error("[navi] upload failed", cause); return json(500, { error: "Navi could not keep this file." }); }
+  catch (cause) { await ctx.storage.delete(storageId); console.error(`[navi] upload failed: ${describeFailure(cause)}`); return json(500, { error: "Navi could not keep this file." }); }
 });
 const download = httpAction(async (ctx, request) => {
   const token = await authenticate(ctx, request);
   if (!token) return new Response("Signed out", { status: 401 });
-  const file = await (await connect(token.subject)).query(api.files.get, { id: new URL(request.url).pathname.split("/").pop()! });
+  if (token === "busy") return new Response(BUSY, { status: 429, headers: LATER });
+  const file = await (await connect(token)).query(api.files.get, { id: new URL(request.url).pathname.split("/").pop()! });
   const blob = file && (await ctx.storage.get(file.storageId));
   if (!blob) return new Response("Not found", { status: 404 });
   return new Response(blob, { headers: { "content-type": file.type, "x-file-name": encodeURIComponent(file.name), "cache-control": "private, no-store" } });
