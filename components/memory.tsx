@@ -32,7 +32,7 @@ export function MemoryPage() {
     <p className="quiet memory-intro">Short facts every AI you connect should know about you. For anything longer, make a note.</p>
     {!!waiting.length && <section className="group memories"><h2>Waiting for you <small>{waiting.length}</small></h2>
       <p className="hint">No AI sees these until you keep them.</p>
-      <ul>{waiting.map((m) => <li key={m.id} className={working === m.id ? "working" : ""}>
+      <ul>{waiting.map((m) => <li key={m.id}>
         <div><p>{m.text}</p>{m.replaces && <p className="hint">Replaces “{m.replaces.text}”</p>}<small>{source(m)}{m.quote && <>, quoting you: “{m.quote}”</>}</small></div>
         <div className="memory-actions">
           <button className={m === waiting[0] ? "primary small" : "small"} disabled={working === m.id} aria-label={`Keep: ${m.text}`} onClick={async () => { if (await change(m, "keepMemory")) toast(`Kept: ${m.text}`); }}>Keep</button>
@@ -41,7 +41,7 @@ export function MemoryPage() {
         </div></li>)}</ul></section>}
     <section className="group memories"><h2>About you {!!kept.length && <small>{kept.length}</small>}</h2>
       {!kept.length && <Empty title="Nothing remembered yet">Add a fact, or tell an AI connected to Navi something about yourself.</Empty>}
-      {!!kept.length && <ul>{kept.map((m) => <li key={m.id} className={working === m.id ? "working" : ""}>
+      {!!kept.length && <ul>{kept.map((m) => <li key={m.id}>
         <div><p>{m.text}</p><small>{source(m)}{m.checkAgain && `. Last confirmed ${day(m.confirmedAt)}`}</small></div>
         <div className="memory-actions">
           {m.checkAgain && <button className="small" disabled={working === m.id} aria-label={`Still true: ${m.text}`} onClick={() => void change(m, "keepMemory")}><Check size={15} />Still true</button>}
@@ -57,17 +57,16 @@ export function MemoryPage() {
 }
 
 function MemoryDialog({ memory, waiting, onClose }: { memory: Memory | null; waiting: boolean; onClose: () => void }) {
-  const { call, attempt } = useNavi();
+  const { data, call, attempt } = useNavi();
   const [text, setText] = useState(memory?.text ?? ""), [mayChange, setMayChange] = useState(memory?.mayChange ?? false), [saving, setSaving] = useState(false);
+  const [version, setVersion] = useState(memory?.version); // the one this edit replaces
+  const latest = memory && data && [...data.memories.waiting, ...data.memories.kept].find((m) => m.id === memory.id);
+  const newer = latest && version !== undefined && latest.version > version ? latest : null;
   const changed = text !== (memory?.text ?? "") || mayChange !== (memory?.mayChange ?? false);
   const close = () => { if (!changed || confirm("Close without saving?")) onClose(); };
   async function save() {
     setSaving(true);
-    const ok = await attempt(async () => {
-      if (!memory) return call("addMemory", { text, mayChange });
-      const { version } = changed ? await call<Memory>("updateMemory", { id: memory.id, text, mayChange, expectedVersion: memory.version }) : memory;
-      if (waiting) await call("keepMemory", { id: memory.id, expectedVersion: version });
-    });
+    const ok = await attempt(() => memory ? call("updateMemory", { id: memory.id, text, mayChange, keep: true, expectedVersion: version }) : call("addMemory", { text, mayChange }));
     setSaving(false);
     if (ok) onClose();
   }
@@ -75,7 +74,8 @@ function MemoryDialog({ memory, waiting, onClose }: { memory: Memory | null; wai
     <form className="form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <label className="wide">Fact<textarea data-focus rows={3} maxLength={300} required value={text} placeholder="Such as: Is vegetarian" onChange={(e) => setText(e.target.value)} /></label>
       <label className="wide switch"><input type="checkbox" checked={mayChange} onChange={(e) => setMayChange(e.target.checked)} />This can change, so check with me after six months</label>
-      <footer className="wide"><button type="button" onClick={close}>Cancel</button><button className="primary" disabled={saving || !text.trim()}>{waiting ? "Save and keep" : "Save"}</button></footer>
+      {newer && <p className="wide memory-newer" role="status">This was changed somewhere else. It now says “{newer.text}”.<button type="button" className="small" onClick={() => setVersion(newer.version)}>Replace it with mine</button></p>}
+      <footer className="wide"><button type="button" onClick={close}>Cancel</button><button className="primary" disabled={saving || !!newer || !text.trim()}>{waiting ? "Save and keep" : "Save"}</button></footer>
     </form>
   </Dialog>;
 }

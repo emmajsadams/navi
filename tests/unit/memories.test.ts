@@ -54,6 +54,17 @@ test("replacing hides the old fact only once the new one is kept", async () => {
   expect((await ai.ok("get_memory")).aboutUser).toMatchObject([{ fact: "Lives in Leeds" }]);
   expect(texts((await all()).forgotten)).toEqual(["Lives in York"]);
 });
+test("an edited suggestion is saved and kept in one change", async () => {
+  const ai = await connect(), old = await owner().mutation(api.memories.add, { text: "Works at a bakery" });
+  const made = await ai.ok("remember", { fact: "Works at a cafe", replaces: old.id });
+  await owner().mutation(api.memories.update, { id: made.id, text: "Works at a cafe in Leeds", keep: true, expectedVersion: 1 });
+  expect(texts((await all()).kept)).toEqual(["Works at a cafe in Leeds"]);
+  expect(texts((await all()).forgotten)).toEqual(["Works at a bakery"]);
+  for (let i = 1; i < 60; i++) await owner().mutation(api.memories.add, { text: `Fact ${i}` });
+  const extra = await ai.ok("remember", { fact: "One too many" });
+  await expect(owner().mutation(api.memories.update, { id: extra.id, text: "Changed", keep: true })).rejects.toThrow("at most 60");
+  expect(texts((await all()).waiting)).toEqual(["One too many"]); // the edit was not half saved
+});
 test("repeats are not stored twice, and a refused fact is not asked again", async () => {
   const ai = await connect();
   const first = await ai.ok("remember", { fact: "Plays the cello" });

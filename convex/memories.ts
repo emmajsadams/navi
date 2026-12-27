@@ -71,30 +71,37 @@ export const add = mutation({ args: { text: v.string(), mayChange: v.optional(v.
   return view((await ctx.db.get(id))!);
 }});
 
+/** Hides the fact this suggestion replaces and checks there is room for it. */
+async function makeRoom(ctx: MutationCtx, owner: string, actor: string | undefined, memory: Memory) {
+  if (memory.kept) return;
+  const old = memory.replaces && (await ctx.db.get(memory.replaces));
+  if (old && old.owner === owner && old.forgottenAt === undefined) {
+    await ctx.db.patch(old._id, { forgottenAt: Date.now(), updatedAt: Date.now(), version: old.version + 1 });
+    await note(ctx, owner, actor, "replaced", old._id);
+  }
+  await room(ctx, owner);
+}
+
 /** Keeps a suggestion, which hides the fact it replaces. For one already kept, says it is still true. */
 export const keep = mutation({ args: { id: v.string(), expectedVersion: v.optional(v.number()), actor: v.optional(v.string()) }, handler: async (ctx, args) => {
   const owner = await requireOwner(ctx), memory = await owned(ctx, owner, args.id);
   checkVersion(memory, args.expectedVersion);
   if (memory.forgottenAt !== undefined) fail("This memory was forgotten. Restore it first");
-  if (!memory.kept) {
-    const old = memory.replaces && (await ctx.db.get(memory.replaces));
-    if (old && old.owner === owner && old.forgottenAt === undefined) {
-      await ctx.db.patch(old._id, { forgottenAt: Date.now(), updatedAt: Date.now(), version: old.version + 1 });
-      await note(ctx, owner, args.actor, "replaced", old._id);
-    }
-    await room(ctx, owner);
-  }
+  await makeRoom(ctx, owner, args.actor, memory);
   await ctx.db.patch(memory._id, { kept: true, replaces: undefined, confirmedAt: Date.now(), updatedAt: Date.now(), version: memory.version + 1 });
   await note(ctx, owner, args.actor, memory.kept ? "confirmed" : "kept", memory._id);
   return view((await ctx.db.get(memory._id))!);
 }});
 
-export const update = mutation({ args: { id: v.string(), text: v.optional(v.string()), mayChange: v.optional(v.boolean()), expectedVersion: v.optional(v.number()), actor: v.optional(v.string()) }, handler: async (ctx, args) => {
+/** `keep` also keeps a suggestion, so an edited one is never left half done. */
+export const update = mutation({ args: { id: v.string(), text: v.optional(v.string()), mayChange: v.optional(v.boolean()), keep: v.optional(v.boolean()), expectedVersion: v.optional(v.number()), actor: v.optional(v.string()) }, handler: async (ctx, args) => {
   const owner = await requireOwner(ctx), memory = await owned(ctx, owner, args.id);
   checkVersion(memory, args.expectedVersion);
   if (memory.forgottenAt !== undefined) fail("This memory was forgotten. Restore it first");
-  await ctx.db.patch(memory._id, { text: args.text === undefined ? memory.text : oneLine(args.text), mayChange: args.mayChange ?? memory.mayChange, confirmedAt: Date.now(), updatedAt: Date.now(), version: memory.version + 1 });
-  await note(ctx, owner, args.actor, "edited", memory._id);
+  const keeps = args.keep === true && !memory.kept;
+  if (keeps) await makeRoom(ctx, owner, args.actor, memory);
+  await ctx.db.patch(memory._id, { text: args.text === undefined ? memory.text : oneLine(args.text), mayChange: args.mayChange ?? memory.mayChange, ...(keeps ? { kept: true, replaces: undefined } : {}), confirmedAt: Date.now(), updatedAt: Date.now(), version: memory.version + 1 });
+  await note(ctx, owner, args.actor, keeps ? "kept" : "edited", memory._id);
   return view((await ctx.db.get(memory._id))!);
 }});
 

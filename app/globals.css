@@ -221,8 +221,9 @@ main:focus { outline: none; }
 /* Memory */
 .memory-intro { max-width: 660px; margin: -8px 0 24px; }
 .memories, .forgotten { max-width: 760px; } .memories > .hint { padding: 0 4px 8px; }
-.memories li { display: flex; align-items: center; gap: 8px 16px; padding: 12px 14px; } .memories li.working { opacity: 0.5; }
+.memories li { display: flex; align-items: center; gap: 8px 16px; padding: 12px 14px; }
 .memories li > div:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .memories li small { color: var(--soft); font-size: 13.5px; }
+.memory-newer { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--wash); overflow-wrap: anywhere; } .memory-newer button { display: flex; margin-top: 9px; background: var(--panel); }
 .memory-actions { display: flex; flex: none; gap: 7px; } .memories .memory-actions:has(> .icon) { gap: 0; }
 .forgotten summary { cursor: pointer; padding: 8px 4px; color: var(--soft); } .forgotten li > span { min-width: 0; overflow-wrap: anywhere; }
 .rail .count { margin-left: auto; min-width: 22px; padding: 0 7px; border-radius: 99px; background: var(--wash); color: var(--ink); font: 12.5px/22px var(--font-code); text-align: center; }

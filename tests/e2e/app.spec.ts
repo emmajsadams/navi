@@ -620,7 +620,7 @@ test.describe("memory", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByRole("button", { name: "Forget: Works at a bakery" }).click();
-    await page.getByRole("button", { name: "Undo" }).last().click();
+    await page.locator(".toast").filter({ hasText: "Forgotten: Works at a bakery" }).getByRole("button", { name: "Undo" }).click();
     await expect(page.getByRole("button", { name: "Forget: Works at a bakery" })).toBeVisible();
     await page.getByText("Forgotten (1)").click();
     await fits(page);
@@ -636,10 +636,16 @@ test.describe("memory", () => {
     await page.getByRole("button", { name: "Edit: Likes tea" }).click();
     await device.call("updateMemory", { id: made.id, text: "Likes green tea" });
     await page.getByLabel("Fact").fill("Likes coffee");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("changed somewhere else")).toBeVisible();
+    await expect(page.getByText("It now says “Likes green tea”")).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     await expect(page.getByLabel("Fact")).toHaveValue("Likes coffee"); // what was typed is still there
     expect((await device.call<MemoryLists>("memories")).kept).toMatchObject([{ text: "Likes green tea" }]);
+    await fits(page);
+    await page.screenshot({ path: test.info().outputPath("memory-changed.png") });
+    await page.getByRole("button", { name: "Replace it with mine" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect((await device.call<MemoryLists>("memories")).kept).toMatchObject([{ text: "Likes coffee" }]);
   });
   test("the phone and Mac apps' address takes a device token, not cookies", async ({ page, device }) => {
     const ask = (headers: Record<string, string>) => page.request.post("/api/app", { headers, data: { fn: "memories" } });
