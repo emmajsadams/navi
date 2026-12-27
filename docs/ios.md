@@ -27,10 +27,14 @@ A repeating task moves on when you mark it done. If you skip one, the phone stil
 
 Times are wall-clock times: 9:00 means 9:00 wherever the phone is. iOS allows 64 pending notifications per app; Navi schedules the soonest 56 and adds the rest at later syncs.
 
+## iPhone Duo
+
+Open, Notes shows the list beside the note, and Tasks shows projects beside their tasks. Closed, it works like any other iPhone. Folding keeps what is open and anything you are typing. The largest iPhones get the same two columns when turned sideways. Build with Xcode 27.1 or later to fill the inner screen.
+
 ## Offline
 
 Tasks from the last sync stay readable. Notes and all changes need a connection, and a change that fails says so.
 
 ## Tests
 
-CI runs the unit and UI tests in a simulator and uploads screenshots. UI tests launch with `-demo`, which uses made-up data in memory; they do not prove the backend works. Locally: `xcodebuild test -project ios/Navi.xcodeproj -scheme Navi -destination 'platform=iOS Simulator,name=iPhone 17'`.
+CI runs the unit and UI tests in a simulator and uploads screenshots. UI tests launch with `-demo`, which uses made-up data in memory; they do not prove the backend works. Locally: `xcodebuild test -project ios/Navi.xcodeproj -scheme Navi -destination 'platform=iOS Simulator,name=iPhone 17'`. Two UI tests need a phone that folds; they run only when the simulator is an iPhone Duo.

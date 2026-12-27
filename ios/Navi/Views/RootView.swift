@@ -59,6 +59,32 @@ struct Editing: ViewModifier {
     func body(content: Content) -> some View { content.onAppear { store.editors.insert(id) }.onDisappear { store.editors.remove(id) } }
 }
 
+/// A list and what it opens: side by side when there is room, as on an open iPhone Duo, one at a time otherwise.
+/// The list keeps one NavigationStack throughout. Changing containers as the phone folds, which NavigationSplitView also does, can leave no working back button.
+struct Columns<ID: Hashable, Sidebar: View, Detail: View>: View {
+    @Environment(\.horizontalSizeClass) private var width
+    @Binding var open: ID?
+    /// Gets the list's selection when side by side. With one at all, even an empty one, rows don't open in a stack.
+    @ViewBuilder let sidebar: (Binding<ID?>?) -> Sidebar
+    @ViewBuilder let detail: (ID?) -> Detail
+
+    var body: some View {
+        let wide = width == .regular
+        let path = wide ? [] : open.map { [$0] } ?? [] // read here, not in the binding below, or going back would change nothing on screen
+        HStack(spacing: 0) {
+            NavigationStack(path: Binding { path } set: { if !wide { open = $0.last } }) {
+                sidebar(wide ? $open : nil)
+                    .ignoresSafeArea(.container, edges: wide ? .trailing : []) // the tab bar is beside the other column
+                    .navigationDestination(for: ID.self) { detail($0) }
+            }.frame(maxWidth: wide ? 340 : .infinity)
+            if wide {
+                Divider().ignoresSafeArea()
+                NavigationStack { detail(open) }
+            }
+        }
+    }
+}
+
 /// Says plainly when the list may be out of date.
 struct SyncProblemRow: View {
     @Environment(Store.self) private var store
