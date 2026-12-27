@@ -321,6 +321,8 @@ final class NaviUITests: XCTestCase {
         start()
         XCTAssertTrue(app.staticTexts["Connect to your Navi"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["Connect"].isEnabled)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Tailscale")).firstMatch.exists)
+        XCTAssertEqual(app.textFields["Address"].value as? String, "https://navi.emmajsadams.com/api/mcp")
         shot("8-connect")
     }
 }

@@ -39,7 +39,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .confirmationDialog("Disconnect this phone?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
                 Button("Disconnect", role: .destructive) { store.disconnect() }
-            } message: { Text("This removes the saved tasks, reminders and access token from this phone. Your data on the Mac stays. To cancel the token itself, run pnpm navi:token revoke on the Mac.") }
+            } message: { Text("This removes the saved tasks, reminders and access token from this phone. Your data in Navi stays. To cancel the token itself, run pnpm navi:hosted token prod revoke iphone on your computer.") }
             .task(id: phase) { await check(); await store.syncReminders() }
         }
     }
@@ -48,7 +48,7 @@ struct SettingsView: View {
 
 struct ConnectView: View {
     @Environment(Store.self) private var store
-    @State private var address = ""
+    @State private var address = Connection.hosted
     @State private var token = ""
     @State private var connecting = false
 
@@ -59,14 +59,13 @@ struct ConnectView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         Mark()
                         Text("Connect to your Navi").font(.title2.bold())
-                        step(1, "Install Tailscale on this phone and turn it on.")
-                        step(2, "On the Mac that runs Navi, run:")
-                        Text("pnpm navi:token pair iphone").font(.callout.monospaced()).textSelection(.enabled).padding(.leading, 28)
-                        step(3, "Point this phone's Camera at the code it prints.")
+                        step(1, "On your computer, run this in the Navi folder:")
+                        Text("pnpm navi:hosted token prod pair iphone").font(.callout.monospaced()).textSelection(.enabled).padding(.leading, 28)
+                        step(2, "Point this phone's Camera at the code it prints.")
                     }.padding(.vertical, 8)
                 }
                 Section {
-                    TextField("https://…/mcp", text: $address, prompt: Text("https://…/mcp").quiet).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Address", text: $address, prompt: Text("https://…/mcp").quiet).accessibilityLabel("Address").keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("Token (navi_…)", text: $token, prompt: Text("Token (navi_…)").quiet).textInputAutocapitalization(.never).autocorrectionDisabled()
                     if connecting { ProgressView() } else { Button("Connect", action: connect).disabled(Connection(address: address, token: token) == nil) }
                 } header: { Text("Or enter it by hand").quiet }

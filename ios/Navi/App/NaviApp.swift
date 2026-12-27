@@ -15,7 +15,7 @@ struct NaviApp: App {
                 .preferredColorScheme(Self.demoLook)
                 .onOpenURL { link in
                     if let connection = Connection(link: link) { store.pendingConnection = connection }
-                    else { store.failure = "That is not a valid Navi pairing code. Make a new one with pnpm navi:token pair iphone." }
+                    else { store.failure = "That is not a valid Navi pairing code. Make a new one with pnpm navi:hosted token prod pair iphone." }
                 }
         }
         .onChange(of: phase) { _, now in

@@ -138,7 +138,7 @@ final class Store {
         let report = report ?? { self.failure = $0 }
         do { try await change(); return true }
         catch is CancellationError { return false }
-        catch NaviError.unreachable { report("Can't reach Navi, so this may not have been saved. Check that Tailscale is on and the Mac that runs Navi is awake, then try again."); return false }
+        catch NaviError.unreachable { report("Can't reach Navi, so this may not have been saved. Check your internet connection, then try again."); return false }
         catch { report(error.localizedDescription); await refresh(); return false }
     }
 

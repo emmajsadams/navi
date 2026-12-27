@@ -1,10 +1,12 @@
 import Foundation
 
 struct Connection: Codable, Equatable, Sendable {
+    /// Filled in when connecting by hand. Pairing brings its own address, so a Navi running elsewhere works too.
+    static let hosted = "https://navi.emmajsadams.com/api/mcp"
     var url: URL
     var token: String
 
-    /// Reads the link in the QR code from `pnpm navi:token pair <name>`.
+    /// Reads the link in the QR code from `pnpm navi:hosted token prod pair <name>`.
     init?(link: URL) {
         guard link.scheme == "navi", link.host() == "connect",
               let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
@@ -26,7 +28,7 @@ enum NaviError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notConnected: "Connect to Navi in Settings first."
-        case .unreachable: "Can't reach Navi. Check that Tailscale is on and the Mac that runs Navi is awake."
+        case .unreachable: "Can't reach Navi. Check your internet connection, then try again."
         case .unauthorized: "This device's access was revoked or is wrong. Pair it again in Settings."
         case .conflict: "This was changed somewhere else, so nothing was saved. You're now seeing the latest version. Try again."
         case .rejected(let message): message
