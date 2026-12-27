@@ -184,7 +184,10 @@ test("the same fact is never kept twice", async () => {
 test("a replacement is not lost when two suggestions overlap", async () => {
   const me = owner(), york = await me.mutation(api.memories.add, { text: "Lives in York" });
   const ai = await connect(), leeds = await ai.ok("remember", { fact: "Lives in Leeds" });
-  expect(await ai.ok("remember", { fact: "Lives in Leeds", replaces: york.id })).toMatchObject({ id: leeds.id, status: "waiting" });
+  expect(leeds).toMatchObject({ next: expect.stringContaining("call remember again"), keptFacts: [{ id: york.id, fact: "Lives in York" }] });
+  const linked = await ai.ok("remember", { fact: "Lives in Leeds", replaces: york.id });
+  expect(linked).toMatchObject({ id: leeds.id, status: "waiting" });
+  expect(linked).not.toHaveProperty("keptFacts");
   const bath = await ai.ok("remember", { fact: "Lives in Bath", replaces: york.id });
   await me.mutation(api.memories.keep, { id: leeds.id });
   expect(texts((await all()).kept)).toEqual(["Lives in Leeds"]);
