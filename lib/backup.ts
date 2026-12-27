@@ -72,7 +72,11 @@ function revokeIn(path: string, rows: Revoked[], work: string) {
   execFileSync("unzip", ["-qq", path, "-d", dir], { stdio: "pipe" });
   for (const name of SECRETS) {
     const file = join(dir, name, "documents.jsonl");
-    if (existsSync(file)) writeFileSync(file, readRows(file).map((row) => JSON.stringify(row.revokedAt === undefined && at.has(String(row.hash)) ? { ...row, revokedAt: at.get(String(row.hash)) } : row) + "\n").join(""));
+    // Added to the text of the line: reading and writing it again would change numbers such as 5.0, which Convex then refuses.
+    if (existsSync(file)) writeFileSync(file, readFileSync(file, "utf8").split("\n").map((line) => {
+      const row = line ? (JSON.parse(line) as Secret) : null;
+      return row && row.revokedAt === undefined && at.has(row.hash) ? `${line.trimEnd().slice(0, -1)},"revokedAt":${at.get(row.hash)!.toFixed(1)}}` : line;
+    }).join("\n"));
   }
   execFileSync("zip", ["-qr1", copy, "."], { cwd: dir, stdio: "pipe" });
   return copy;

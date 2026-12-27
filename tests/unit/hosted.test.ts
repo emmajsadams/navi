@@ -129,6 +129,15 @@ test("restoring an older backup does not bring back tokens and calendar links re
   expect(readBackup(db.current)).toMatchObject({ absent: 0, damaged: 0 });
   expect(live(wanted)).toEqual(["lost", "phone", "feed", "kept"]); // the backup itself is not changed
 });
+test("only the revocations are added; everything else stays exactly as Convex wrote it", async () => {
+  // Convex tells whole numbers apart by ".0" and refuses the backup without it.
+  const line = '{"_id":"lost","hash":"h-lost","lastUsedAt":1798355314311.0,"name":"lost"}', dir = mkdtempSync(join(tmpdir(), "navi-test-")), wanted = join(work, "exact.zip");
+  mkdirSync(join(dir, "tasks")); writeFileSync(join(dir, "tasks/documents.jsonl"), ""); mkdirSync(join(dir, "accessTokens")); writeFileSync(join(dir, "accessTokens/documents.jsonl"), `${line}\n${line.replaceAll("lost", "phone")}\n`);
+  execFileSync("zip", ["-qr", wanted, "."], { cwd: dir }); rmSync(dir, { recursive: true });
+  const { db, steps } = database(now());
+  await restoreBackup(wanted, steps);
+  expect(execFileSync("unzip", ["-p", db.current, "accessTokens/documents.jsonl"], { encoding: "utf8" })).toBe(`${line.slice(0, -1)},"revokedAt":5.0}\n${line.replaceAll("lost", "phone")}\n`);
+});
 test("restoring again after a failure still does not bring them back", async () => {
   for (const broken of ["before", "after"]) {
     const { db, steps } = database(now()), wanted = older();
