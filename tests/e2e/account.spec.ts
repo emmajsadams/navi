@@ -1,4 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
+import { randomBytes, randomUUID } from "node:crypto";
+import { admin } from "../../lib/local/runtime";
+import { sha256 } from "../../lib/token";
 import { expect, test } from "./fixtures";
 
 test.use({ baseURL: "http://127.0.0.1:3102", timezoneId: "America/Los_Angeles" });
@@ -52,4 +55,61 @@ test("any other account is refused and can be changed, and cancelling is not an 
   await expect(page.getByText("Sign-in was cancelled.")).toBeVisible();
   await page.getByText("Use an access token instead").click();
   await expect(page.getByLabel("Or paste an access token")).toBeVisible();
+});
+
+test("the owner makes a read-only token in Settings, an app uses it, and revoking stops it", async ({ page, request }) => {
+  const project = test.info().project.name, name = `Laptop ${project} ${Date.now()}`;
+  const mcp = (token: string, tool: string, args: object = {}) => request.post("/api/mcp", { headers: { authorization: `Bearer ${token}`, accept: "application/json, text/event-stream" }, data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: args } } });
+  await page.goto("/sign-in");
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "owner@example.com" }).click();
+  await expect(page.locator(".today-head")).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByText("This browser", { exact: true }).last()).toBeVisible();
+  await expect(page.getByLabel("MCP address", { exact: true }).first()).toHaveValue("http://127.0.0.1:3102/api/mcp");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Access", { exact: true }).selectOption("read");
+  await page.getByLabel("Works for").selectOption("30");
+  await fits(page);
+  await page.screenshot({ path: `test-results/token-form-${project}.png`, fullPage: true });
+  const sent = page.waitForRequest((r) => r.url().endsWith("/api/navi") && (r.postData() ?? "").includes("createToken"));
+  await page.getByRole("button", { name: "Make a token" }).click();
+  const token = await page.getByRole("textbox", { name: "Access token" }).inputValue();
+  expect(token).toMatch(/^navi_[A-Za-z0-9_-]{43}$/);
+  expect((await sent).postData()).not.toContain(token);
+  await expect(page.getByRole("textbox", { name: "Command for Claude Code" })).toHaveValue(new RegExp(token));
+  await fits(page);
+  await page.screenshot({ path: `test-results/token-made-${project}.png`, fullPage: true, mask: [page.getByRole("textbox", { name: "Access token" }), page.getByRole("textbox", { name: "Command for Claude Code" })] });
+
+  expect((await (await mcp(token, "get_overview")).json()).result.isError).toBeFalsy();
+  expect(JSON.stringify(await (await mcp(token, "create_tasks", { tasks: [{ title: "Not allowed" }] })).json())).toMatch(/only read|not found/i);
+  // Shown once: it is gone after a reload, and the list never has it.
+  await page.reload();
+  await expect(page.getByText(name)).toBeVisible();
+  expect(await page.content()).not.toContain(token);
+  page.on("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: `Revoke ${name}` }).click();
+  await expect(page.getByText(name)).toHaveCount(0);
+  expect((await mcp(token, "get_overview")).status()).toBe(401);
+});
+test.describe("signed in with a token", () => {
+  test.use({ expectedError: /403/ });
+  test("a browser that got in with a token cannot make more", async ({ page }) => {
+    const token = `navi_${randomBytes(32).toString("base64url")}`;
+    await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(token), subject: `eval-${randomUUID()}`, name: "e2e", timeZone: "America/Los_Angeles" }));
+    await page.goto(`/sign-in#${token}`);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.locator(".today-head")).toBeVisible();
+    await page.goto("/settings");
+    await expect(page.getByText("sign in again with your account")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Make a token" })).toHaveCount(0);
+  });
+});
+test.describe("the MCP address in a browser", () => {
+  test.use({ expectedError: /401/ });
+  test("says what it is for", async ({ page }) => {
+    expect((await page.goto("/api/mcp"))!.status()).toBe(401);
+    await expect(page.getByText("This address is for apps, not for a browser.")).toBeVisible();
+    await page.screenshot({ path: `test-results/mcp-address-${test.info().project.name}.png` });
+  });
 });
