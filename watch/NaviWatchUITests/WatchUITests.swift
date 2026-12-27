@@ -20,7 +20,7 @@ final class WatchUITests: XCTestCase {
         XCTAssertTrue(row("Send the invoice").waitForExistence(timeout: 30))
         shot("1-today")
         app.buttons["Complete Send the invoice"].tap()
-        // On a slow machine the loading screen can still be on top, and takes the tap.
+        // On GitHub the first tap once did nothing, though the list was showing. Not explained yet: see issue 37.
         if !app.buttons["Undo"].waitForExistence(timeout: 5) { app.buttons["Complete Send the invoice"].tap() }
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
         XCTAssertTrue(row("Send the invoice").waitForNonExistence(timeout: 5))
