@@ -118,6 +118,18 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Send the invoice"].exists)
     }
 
+    /// Unlike a lost connection, this does not fix itself, so the old text can't be left up as if it were current.
+    @MainActor func testAnOpenNoteSaysWhenItWasDeletedElsewhere() {
+        start("-demo", "-lose-note")
+        tab("Notes").tap()
+        XCTAssertTrue(app.staticTexts["Trip ideas"].waitForExistence(timeout: 20))
+        app.staticTexts["Trip ideas"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
+        tab("Tasks").tap()
+        tab("Notes").tap()
+        XCTAssertTrue(app.staticTexts["This note was deleted."].waitForExistence(timeout: 5))
+    }
+
     /// Coming back to a note, or folding the phone, loads it again. That failing is not something the person did.
     @MainActor func testAnOpenNoteStaysQuietWhenNaviCannotBeReached() throws {
         start("-demo", "-lose-connection")

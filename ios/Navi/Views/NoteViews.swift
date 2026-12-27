@@ -73,15 +73,15 @@ private struct NoteView: View {
         .toolbar { Button("Edit") { if let note { edit(note) } }.disabled(note == nil) }
         .task { await load() }.refreshable { await load(asked: true) }
     }
-    /// Also runs on coming back to this screen and when the phone folds. Failing then is reported only if there is nothing to show.
+    /// Also runs on coming back to this screen and when the phone folds. Not reaching Navi then is reported only if there is nothing to show.
     private func load(asked: Bool = false) async {
         do {
             let latest = try await store.note(summary.id)
             guard !Task.isCancelled else { return } // another note may be open by now
-            if latest.version >= note?.version ?? 0 { note = latest } // or it was saved while this was loading
+            if asked || latest.version >= note?.version ?? 0 { note = latest } // or it was saved while this was loading
             problem = nil
         } catch is CancellationError {} catch {
-            if note == nil { problem = error.localizedDescription } else if asked { store.failure = error.localizedDescription }
+            if note == nil { problem = error.localizedDescription } else if asked || error as? NaviError != .unreachable { store.failure = error.localizedDescription }
         }
     }
 }
