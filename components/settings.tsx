@@ -50,7 +50,7 @@ const day = (at: number) => new Date(at).toLocaleDateString();
 function CopyLine({ label, value, main }: { label: string; value: string; main?: boolean }) {
   const [copied, setCopied] = useState(false);
   return <label className="copy-line">{label}<span className="copy"><input readOnly value={value} aria-label={label} onFocus={(e) => e.target.select()} />
-    <button type="button" className={main ? "primary" : undefined} aria-label={copied ? `${label} copied` : `Copy ${label.toLowerCase()}`} onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Copied" : "Copy"}</button></span></label>;
+    <button type="button" className={main ? "primary" : undefined} aria-label={copied ? `${label} copied` : `Copy: ${label}`} onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Copied" : "Copy"}</button></span></label>;
 }
 /** Lets apps in. Only a browser signed in with the account may use this; the database checks that. */
 export function AccessTokens() {

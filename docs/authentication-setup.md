@@ -3,7 +3,7 @@
 Navi has one owner. Every way in ends as an identity Navi signs with its own key. Convex verifies it, and every query and mutation takes the owner from it, never from the request.
 
 - **Account:** the hosted web app, and MCP clients such as Claude and ChatGPT. Described below.
-- **Device token** from `pnpm navi:token`, checked by hash on every request. See [mcp.md](mcp.md) and [web.md](web.md).
+- **Device token** from Settings or `pnpm navi:token`, checked by hash on every request. See [mcp.md](mcp.md) and [web.md](web.md).
 - **Local MCP (stdio):** signs short-lived tokens with `.navi/signing-key.pem`. See [mcp.md](mcp.md).
 - **Calendar feed:** its own read-only secret link. See [web.md](web.md).
 
@@ -25,7 +25,10 @@ Only the account that signed in last counts as the admin. Signing in with a seco
 
 - **Changing `NAVI_ADMIN_EMAIL`** stops the old account's sessions and connectors from their next request. Sign in as the new admin straight away: until then, changing the setting back would let unused ones work again.
 - **Changing the email address of an account in Clerk** is noticed only when that account next signs in. To shut it out at once, change `NAVI_ADMIN_EMAIL` too.
-- **Device tokens** are separate and keep working through all of this. Revoke them yourself.
+- **Tokens made in Settings** belong to the account that made them and stop with its sessions. Signing out does not stop them.
+- **Tokens made with the command** are separate and keep working through all of this. Revoke them yourself.
+
+Only a browser signed in with the account can see, make or revoke tokens in Settings. A device token cannot, even in a browser, so a stolen one cannot make more.
 
 ## Connectors
 
