@@ -80,7 +80,10 @@ export function createServer({ backend, today, timeZone, actor, readOnly, onCall
     replaces: id.optional().describe("Id from get_memory of the fact this updates or contradicts"),
   }, async ({ fact, ...args }, db) => {
     const { id, status } = await db.mutation(api.memories.suggest, { ...args, text: fact, actor: client() });
-    return { id, status, next: { waiting: "Not remembered yet: the user must press Keep on Navi's Memory page. Tell them in a few words.", kept: "Navi already remembers this.", refused: "The user turned this down before. Don't suggest it again." }[status] };
+    const next = { waiting: "Not remembered yet: the user must press Keep on Navi's Memory page. Tell them in a few words.", kept: "Navi already remembers this.", refused: "The user turned this down before. Don't suggest it again." }[status];
+    const kept = status === "waiting" && !args.replaces ? (await db.query(api.memories.forClients, {})).aboutUser : [];
+    if (!kept.length) return { id, status, next };
+    return { id, status, next: `Not finished: does this make any fact in keptFacts wrong or out of date? If so, call remember again now with the same fact and replaces set to that id, or the user ends up with both. If not, it is done. ${next}`, keptFacts: kept.map((m) => ({ id: m.id, fact: m.fact })) };
   });
   tool("forget_memory", "destructive", "Stop remembering a fact, when the user asks. They can restore it in Navi. To correct a fact, use remember with replaces instead.", { id: id.describe("From get_memory") }, (args, db) => db.mutation(api.memories.forgetKept, { ...args, actor: client() }));
 
