@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 type Row = Record<string, unknown> & { _id: string };
 export type Backup = { tables: Map<string, Map<string, string>>; contents: Map<string, string>; damaged: number; absent: number };
@@ -79,27 +79,46 @@ function revokeIn(path: string, rows: Revoked[], work: string) {
     }).join("\n"));
   }
   execFileSync("zip", ["-qr1", copy, "."], { cwd: dir, stdio: "pipe" });
+  rmSync(dir, { recursive: true, force: true });
   return copy;
 }
+/** Everything ever seen revoked, kept next to the backups. An older backup may not have these rows at all, so after restoring it the database no longer knows. */
+function revocations(safety: string) {
+  const file = join(dirname(safety), "revoked.json"), all = new Map<string, number>();
+  try { if (existsSync(file)) for (const [hash, at] of Object.entries(JSON.parse(readFileSync(file, "utf8")) as Record<string, number>)) all.set(hash, at); }
+  catch { throw new Error(`Could not read ${file}, which lists what was revoked. Nothing was changed.`); }
+  for (const { hash, revokedAt } of secrets(readBackup(safety))) if (revokedAt !== undefined) all.set(hash, revokedAt);
+  writeFileSync(`${file}.new`, JSON.stringify(Object.fromEntries(all)), { mode: 0o600 });
+  renameSync(`${file}.new`, file);
+  return all;
+}
 type Steps = { save: () => Promise<string>; replace: (path: string) => Promise<unknown>; say: (line: string) => void };
-/** Replaces everything with a backup, and checks the result. Whatever was revoked since the backup was made stays revoked. */
+/** Replaces everything with a backup, and checks the result. Whatever was revoked before the restore stays revoked. */
 export async function restoreBackup(path: string, { save, replace, say }: Steps) {
-  const wanted = readBackup(path);
-  if (!wanted.tables.has("tasks")) throw new Error("That is not a Navi backup. Nothing was changed.");
-  if (wanted.absent || wanted.damaged) throw new Error(`That backup is not complete: ${wanted.absent} stored files have no contents and ${wanted.damaged} are damaged. Nothing was changed.`);
-  const safety = await save();
-  say(`Backed up what was there to ${safety}`);
-  const live = new Set(secrets(wanted).filter((s) => s.revokedAt === undefined).map((s) => s.hash));
-  const rows = secrets(readBackup(safety)).flatMap(({ hash, revokedAt }) => (revokedAt !== undefined && live.has(hash) ? [{ hash, revokedAt }] : []));
   const work = mkdtempSync(join(tmpdir(), "navi-restore-"));
+  let way = "Nothing was changed.";
+  const clean = () => rmSync(work, { recursive: true, force: true });
+  // Being stopped skips `finally`, and the folder can hold a full copy of the data.
+  const stop = (signal: NodeJS.Signals) => { clean(); console.error(`Stopped. ${way}`); process.exit(signal === "SIGINT" ? 130 : 143); };
+  process.once("SIGINT", stop).once("SIGTERM", stop);
   try {
-    const sent = rows.length ? revokeIn(path, rows, work) : path;
-    await replace(sent);
-    const found = differences(readBackup(sent), readBackup(await save()));
-    if (found.length) throw new Error(`Restored, but not everything matches:\n  ${found.join("\n  ")}`);
-    return { revoked: rows.length };
-  } catch (cause) {
-    const error = cause as Error & { stderr?: string | Buffer };
-    throw new Error(`${String(error.stderr ?? "").trim() || error.message}\nThe restore did not finish, or could not be checked. What was there before is in ${safety}`, { cause });
-  } finally { rmSync(work, { recursive: true, force: true }); }
+    const wanted = readBackup(path);
+    if (!wanted.tables.has("tasks")) throw new Error("That is not a Navi backup. Nothing was changed.");
+    if (wanted.absent || wanted.damaged) throw new Error(`That backup is not complete: ${wanted.absent} stored files have no contents and ${wanted.damaged} are damaged. Nothing was changed.`);
+    const safety = await save();
+    say(`Backed up what was there to ${safety}`);
+    const revoked = revocations(safety);
+    const rows = secrets(wanted).flatMap(({ hash, revokedAt }) => (revokedAt === undefined && revoked.has(hash) ? [{ hash, revokedAt: revoked.get(hash)! }] : []));
+    way = `What was there before is in ${safety}`;
+    try {
+      const sent = rows.length ? revokeIn(path, rows, work) : path;
+      await replace(sent);
+      const found = differences(readBackup(sent), readBackup(await save()));
+      if (found.length) throw new Error(`Restored, but not everything matches:\n  ${found.join("\n  ")}`);
+      return { revoked: rows.length };
+    } catch (cause) {
+      const error = cause as Error & { stderr?: string | Buffer };
+      throw new Error(`${String(error.stderr ?? "").trim() || error.message}\nThe restore did not finish, or could not be checked. ${way}`, { cause });
+    }
+  } finally { process.off("SIGINT", stop).off("SIGTERM", stop); clean(); }
 }

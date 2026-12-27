@@ -19,7 +19,7 @@ A pull request's preview uses the development database. The production site has 
 
 Use `prod` for production. Merging to `main` publishes the web app but not the database code, so run `deploy` first when both change. `deploy dev` refuses to run in a checkout that has a local database, because the Convex command would disconnect it.
 
-`restore` backs up what is there, replaces everything, downloads it again and checks every row and file. It refuses a backup with missing or damaged files before touching anything. Tokens and calendar links revoked since the backup was made are revoked in the data it sends, so they never work again, even if the restore fails partway. A backup holds token hashes, so devices stay signed in after a move and only need the new address.
+`restore` backs up what is there, replaces everything, downloads it again and checks every row and file. It refuses a backup with missing or damaged files before touching anything. Tokens and calendar links that were revoked before the restore are revoked in the data it sends, so they stay cancelled even if it fails partway or you try several backups in turn. The list is `revoked.json`, next to the backups; keep it with them. Do not revoke anything while a restore is running. A backup holds token hashes, so devices stay signed in after a move and only need the new address.
 
 ## Tokens
 
