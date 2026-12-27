@@ -202,7 +202,7 @@ function EventDialog({ draft, onClose }: { draft: Draft; onClose: () => void }) 
       <label className="wide">Location<input value={form.location} maxLength={500} onChange={(e) => set({ location: e.target.value })} /></label>
       <label className="wide">Notes<textarea rows={3} value={form.description} onChange={(e) => set({ description: e.target.value })} /></label>
       <footer className="wide">
-        {old ? <button type="button" className="danger" onClick={async () => { if (await attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: true }))) { onClose(); toast(`Moved to trash: ${old.title}`, { action: { label: "Undo", run: () => void attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: false })) } }); } }}><Trash2 size={16} />{old.recurrence ? "Trash all" : "Trash"}</button> : <span />}
+        {old ? <button type="button" onClick={async () => { if (await attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: true }))) { onClose(); toast(`Moved to trash: ${old.title}`, { action: { label: "Undo", run: () => void attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: false })) } }); } }}><Trash2 size={16} />{old.recurrence ? "Trash all" : "Trash"}</button> : <span />}
         <button className="primary" disabled={saving || bad || !form.title.trim() || (!!old && !dirty)}>{saving ? "Saving…" : "Save"}</button>
       </footer>
     </form>

@@ -31,3 +31,11 @@ test("install manifest links to real correctly sized icons", async ({
     expect(dimensions).toBe(icon.sizes);
   }
 });
+test("the tab icon and Apple icon are linked and load", async ({ page, request }) => {
+  await page.goto("/");
+  for (const [rel, size] of [["icon", 64], ["apple-touch-icon", 180]] as const) {
+    const href = await page.locator(`link[rel="${rel}"]`).getAttribute("href", { timeout: 5000 });
+    expect((await request.get(href!)).headers()["content-type"]).toContain("image/png");
+    expect(await page.evaluate(async (src) => { const image = new Image(); image.src = src; await image.decode(); return image.naturalWidth; }, href!)).toBe(size);
+  }
+});

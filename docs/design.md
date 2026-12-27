@@ -2,7 +2,7 @@
 
 How Navi looks, on every device. The owner approved this direction on December 26, 2026.
 
-**Status:** the apps still have the older purple look and moon. [#33](https://github.com/emmajsadams/navi/issues/33) changes the iPhone and web apps. Build anything new, such as an Apple Watch app, to this page.
+**Status:** the web app follows this page. [#33](https://github.com/emmajsadams/navi/issues/33) changes the iPhone app to match. Build anything new, such as the Apple Watch and Mac apps, to it too.
 
 ## The idea
 
@@ -21,7 +21,7 @@ Three sagging wires with one lit point. It also reads as a list with one item ma
 |---|---|
 | <img src="design/icon-light.svg" width="128" alt="Dark wires on a pale sky with one teal point"> | <img src="design/icon-dark.svg" width="128" alt="Pale wires on a near-black sky with one light teal point"> |
 
-Make every size from [icon-light.svg](design/icon-light.svg) and [icon-dark.svg](design/icon-dark.svg). They are full squares: iOS and watchOS cut the shape themselves. The point sits near the middle, so it survives a circular crop. Where only one version is possible, use the light one.
+Make every size from [icon-light.svg](design/icon-light.svg) and [icon-dark.svg](design/icon-dark.svg). They are full squares: iOS and watchOS cut the shape themselves. The point sits near the middle, so it survives a circular crop. Where only one version is possible, use the light one. After changing them, run `node scripts/generate-icons.mjs` to redraw the web and iPhone icons.
 
 ## Colours
 
@@ -45,6 +45,7 @@ In an Xcode colour set, write a full component as `"1.000"`. Xcode reads `"1"` a
 - Rounded panels on the background, with thin lines between rows. No heavy shadows.
 - Tasks have a round checkbox on the left, then the title, with date, repeat and project in small secondary text below.
 - An overdue task has a red checkbox and a red date. The date always says it too, so colour is never the only sign.
+- Priority is written in words (Urgent, High, Medium) with a flag, in the secondary colour. It has no colour of its own, because red already means overdue.
 - One main button per screen, filled with the accent colour. Everything else is quiet.
 - iPhone and Watch use the system font and standard controls, so text size and accessibility settings work.
 - On an open iPhone Duo, lists sit beside what they open ([#32](https://github.com/emmajsadams/navi/issues/32)).
