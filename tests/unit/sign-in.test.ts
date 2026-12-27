@@ -31,11 +31,6 @@ test("an answer this browser did not ask for is refused without calling anyone",
   expect((await GET(fromVercel("code=c&state=state"))).headers.get("location")).toBe("https://navi.test/sign-in?problem=expired");
   expect(calls).not.toHaveBeenCalled();
 });
-test("the browser remembers that it signed in with an account, where scripts cannot see it", async () => {
-  setUp();
-  jar.set("navi_sign_in", "state~verifier~UTC");
-  expect((await GET(fromVercel("code=c&state=state"))).headers.getSetCookie().find((c) => c.startsWith("navi_account="))).toMatch(/^navi_account=1;.*Secure; HttpOnly; SameSite=lax/);
-});
 test("a failed sign-in says why, and leaves a trace without private details", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   for (const [status, problem] of [[403, "account"], [503, "off"], [500, "service"]] as const) {
@@ -57,7 +52,7 @@ const END = `${ISSUER}/oauth/end_session`;
 function signedIn({ end = END, revoke = 200 } = {}) {
   const calls = setUp();
   calls.mockImplementation(async (url) => (url.endsWith("openid-configuration") ? Response.json({ issuer: ISSUER, authorization_endpoint: `${ISSUER}/authorize`, token_endpoint: `${ISSUER}/token`, end_session_endpoint: end }) : Response.json({}, { status: revoke })));
-  jar.set("navi_session", token); jar.set("navi_account", "1");
+  jar.set("navi_session", token);
   return calls;
 }
 test("signing out also signs out of the account service, so the next person here is asked who they are", async () => {
@@ -69,15 +64,37 @@ test("signing out also signs out of the account service, so the next person here
   // The service sends the browser back with nothing to report.
   expect((await GET(fromVercel(""))).headers.get("location")).toBe("https://navi.test/sign-in");
 });
-test("signing out of a browser that used an access token stays on Navi", async () => {
-  const calls = signedIn(); jar.delete("navi_account");
-  expect(await signOut()).toMatchObject({ next: "/sign-in" });
+test("signing out without account sign-in set up stays on Navi", async () => {
+  const calls = signedIn(); vi.stubEnv("NAVI_SIGN_IN_ISSUER", "");
+  expect(await signOut()).toEqual({ next: "/sign-in" });
   expect(calls.mock.calls.some(([url]) => url.startsWith(ISSUER))).toBe(false);
 });
-test("using an access token forgets that an account was used", async () => {
-  signedIn();
-  expect((await POST(new Request("https://navi.test/api/session", { method: "POST", headers: { host: "navi.test", "x-forwarded-proto": "https", origin: "https://navi.test", "content-type": "application/json" }, body: JSON.stringify({ token }) }))).status).toBe(200);
-  expect(jar.has("navi_account")).toBe(false);
+const ended = (calls: ReturnType<typeof setUp>) => calls.mock.calls.filter(([url, init]) => url === "https://db.test/session" && init?.method === "DELETE").map(([, init]) => (init!.headers as Record<string, string>).authorization);
+const useToken = (value: string) => POST(new Request("https://navi.test/api/session", { method: "POST", headers: { host: "navi.test", "x-forwarded-proto": "https", origin: "https://navi.test", "content-type": "application/json" }, body: JSON.stringify({ token: value }) }));
+test("switching to an access token cancels the session it replaces, and signing out still reaches the account service", async () => {
+  const calls = signedIn(), device = `navi_${"d".repeat(43)}`;
+  expect((await useToken(device)).status).toBe(200);
+  expect(jar.get("navi_session")).toBe(device);
+  expect(ended(calls)).toEqual([`Bearer ${token}`]);
+  expect((await signOut()).next).toContain(END);
+});
+test("a token that is refused, or already in use, cancels nothing", async () => {
+  let calls = signedIn(); await useToken(token);
+  expect(ended(calls)).toEqual([]);
+  calls = signedIn(); calls.mockResolvedValue(Response.json({}, { status: 401 }));
+  expect((await useToken(`navi_${"d".repeat(43)}`)).status).toBe(401);
+  expect(ended(calls)).toEqual([]); expect(jar.get("navi_session")).toBe(token);
+});
+test("signing in again cancels the session it replaces", async () => {
+  const calls = setUp(), old = `navi_${"o".repeat(43)}`;
+  jar.set("navi_sign_in", "state~verifier~UTC"); jar.set("navi_session", old);
+  expect((await GET(fromVercel("code=c&state=state"))).headers.get("location")).toBe("https://navi.test/");
+  expect(ended(calls)).toEqual([`Bearer ${old}`]);
+});
+test("signing out reports both problems when both parts fail", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  signedIn({ end: "", revoke: 500 });
+  expect((await signOut()).next).toBe("/sign-in?problem=both");
 });
 test("signing out says so when the account service still remembers this browser", async () => {
   for (const end of ["", "https://evil.test/end"]) { signedIn({ end }); expect((await signOut()).next).toBe("/sign-in?problem=remembered"); expect(jar.has("navi_session")).toBe(false); }

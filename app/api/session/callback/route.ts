@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { describeFailure } from "../../../../lib/log";
 import { SESSION, OLD_SESSION, setupAvailable, siteUrl, TOKEN } from "../../../../lib/setup";
-import { ACCOUNT, endpoints, PENDING, publicOrigin, signInSettings, UNFINISHED } from "../../../../lib/sign-in";
+import { endpoints, endSession, PENDING, publicOrigin, signInSettings, UNFINISHED } from "../../../../lib/sign-in";
 
 /** Back from the account service. The database checks who it was and, for the admin only, gives this browser its own session. */
 export async function GET(request: Request) {
@@ -34,7 +34,9 @@ export async function GET(request: Request) {
     const { token = "", expiresAt = 0 } = answer.ok ? ((await answer.json()) as { token?: string; expiresAt?: number }) : {};
     if (!TOKEN.test(token)) return failed(`the database answered ${answer.status}`);
     const done = go("/");
-    for (const [name, value] of [[SESSION, token], [ACCOUNT, "1"]]) done.cookies.set(name, value, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: Math.floor((expiresAt - Date.now()) / 1000) });
+    const before = (await cookies()).get(SESSION)?.value;
+    if (before) await endSession(before); // nothing could cancel it once its cookie is gone
+    done.cookies.set(SESSION, token, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: Math.floor((expiresAt - Date.now()) / 1000) });
     done.cookies.delete(OLD_SESSION);
     return done;
   } catch (cause) { return failed(describeFailure(cause)); }

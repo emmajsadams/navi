@@ -1,9 +1,9 @@
 import { issuerUrl } from "./account";
+import { describeFailure } from "./log";
+import { siteUrl, TOKEN } from "./setup";
 
 /** The web app's half of signing in with an account. Server-only. The database decides who is allowed. */
 export const PENDING = "navi_sign_in";
-/** Set while this browser is signed in with an account rather than an access token, so signing out knows to end that too. */
-export const ACCOUNT = "navi_account";
 /** Kept in PENDING while the account service signs out, if Navi's own part failed. It has no verifier, so it cannot finish a sign-in. */
 export const UNFINISHED = "unfinished";
 export function signInSettings() {
@@ -20,6 +20,14 @@ export async function endpoints(issuer: string) {
   // The sign-in code is sent here, so it must be the same service.
   if (found.issuer !== issuer || [found.authorization_endpoint, found.token_endpoint].some((e) => new URL(e).origin !== issuer)) throw new Error("Unexpected sign-in service");
   return found;
+}
+/** Says that signing out failed, in the log only. */
+export const signOutFailed = (cause: unknown) => { console.error(`[navi] sign-out failed: ${typeof cause === "number" ? `status ${cause}` : describeFailure(cause)}`); return false; };
+/** Cancels a session made by signing in with an account. A token made for a device stays valid. False if it could not. */
+export async function endSession(token: string) {
+  const site = siteUrl();
+  if (!site || !TOKEN.test(token)) return true;
+  return fetch(`${site}/session`, { method: "DELETE", headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(5_000) }).then((r) => r.ok || signOutFailed(r.status), signOutFailed);
 }
 /** Where to send the browser to sign out of the account service too. Without this, the next person to press Sign in there would be let in. Null if the service does not offer it. */
 export async function signOutAddress(settings: { issuer: string; client: string }, origin: string) {

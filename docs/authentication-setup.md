@@ -19,7 +19,7 @@ One account is allowed: the one whose confirmed email address is `NAVI_ADMIN_EMA
 | `NAVI_WEB_ORIGIN` | yes | no | address of the web app |
 | `NAVI_BLOCKED_CONNECTORS` | optional | no | connectors to refuse |
 
-Navi uses Clerk. Another OpenID Connect service would work if its address has no path, its keys are at `/.well-known/jwks.json`, and its other addresses are on the same host. None of its code runs in Navi's pages, and Navi holds no secret for it. After a sign-in the browser gets Navi's own session, a cookie that page scripts cannot read, for 90 days. **Sign out** ends that session in the database and signs the browser out of the service, so the next person there is asked who they are. If either part fails, the sign-in page says so. If Navi's part failed, `pnpm navi:hosted token prod revoke web` ends every browser session.
+Navi uses Clerk. Another OpenID Connect service would work if its address has no path, its keys are at `/.well-known/jwks.json`, and its other addresses are on the same host. None of its code runs in Navi's pages, and Navi holds no secret for it. After a sign-in the browser gets Navi's own session, a cookie that page scripts cannot read, for 90 days. **Sign out** ends that session in the database and signs the browser out of the service, however it got into Navi, so the next person there is asked who they are. If either part fails, the sign-in page says so. If Navi's part failed, `pnpm navi:hosted token prod revoke web` ends every browser session.
 
 Only the account that signed in last counts as the admin. Signing in with a second account that has the same address ends the first one's sessions and connectors.
 
@@ -37,7 +37,7 @@ To stop one connector at once, add its host, such as `claude.ai`, to `NAVI_BLOCK
 
 1. Create an OAuth application: public, PKCE required, scopes `openid email`, consent screen off. Its redirect address is `https://<web app>/api/session/callback`. Its client id is `NAVI_SIGN_IN_CLIENT`.
 2. In a folder outside this repository, run `npx clerk agents mcp configure https://<database>.convex.site/mcp`. It registers the address and lets clients such as Claude introduce themselves.
-3. Turn on sign-out: `npx clerk api /instance/oauth_application_settings -X PATCH -d '{"oidc_sign_out_enabled": true}'`. Without it, **Sign out** warns that the browser still remembers the account.
+3. Turn on sign-out: `npx clerk api /instance/oauth_application_settings -X PATCH -d '{"oidc_sign_out_enabled": true}'`. Without it, **Sign out** warns that the browser may still remember the account.
 4. Set the variables above, then publish the database code and redeploy the web app.
 
 A Clerk production instance needs a domain you own.

@@ -90,6 +90,13 @@ test("an old session or connector tried while the admin is someone else is ended
   vi.stubEnv("NAVI_ADMIN_EMAIL", "owner@example.com");
   expect(await check(token)).toBeNull(); expect((await list(connector)).status).toBe(403);
 });
+test("a session tried on its own while the admin is someone else is ended for good", async () => {
+  const { token } = await (await signIn(await idp.idToken())).json();
+  vi.stubEnv("NAVI_ADMIN_EMAIL", "new@example.com");
+  expect(await check(token)).toBeNull();
+  vi.stubEnv("NAVI_ADMIN_EMAIL", "owner@example.com");
+  expect(await check(token)).toBeNull();
+});
 test("only the account that signed in last can be the admin", async () => {
   const first = await (await signIn(await idp.idToken())).json(), again = await (await signIn(await idp.idToken())).json();
   for (const { token } of [first, again]) expect(await check(token)).toMatchObject({ subject: "me" });
