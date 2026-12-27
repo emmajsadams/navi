@@ -504,7 +504,7 @@ test("follows docs/design.md: accent, selected and overdue colours keep to their
   await page.locator(".task-main").click();
   await expect(page.getByRole("button", { name: "Trash", exact: true })).not.toHaveCSS("color", late);
 });
-test("looks right with a full day", async ({ page, device }) => {
+for (const theme of ["light", "dark"] as const) test(`looks right with a full day, ${theme}`, async ({ page, device }) => {
   const day = today(), on = (n: number) => addDays(day, n);
   await device.call("createTasks", { tasks: [
     { title: "Send the invoice", dueDate: day, priority: 1, project: "Studio" }, { title: "Water the ferns", dueDate: day, remindAt: `${day}T18:00`, recurrence: { every: 1, unit: "week" }, project: "Home" },
@@ -519,23 +519,21 @@ test("looks right with a full day", async ({ page, device }) => {
   const { id } = await device.call<{ id: string }>("createNote", { title: "Paint colors", folder: "Home", tags: ["paint", "someday"], body: "Sage for the kitchen, chalk white for the hall." });
   await device.call("createNote", { title: "House", folder: "Home", body: `[Paint colors](/notes?id=${id})` });
   const shot = async (name: string) => { await fits(page); await page.screenshot({ path: `test-results/look/${test.info().project.name}-${name}.png` }); };
-  for (const theme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/"); await expect(page.locator(".agenda").getByText("Design review")).toBeVisible(); await shot(`${theme}-today`);
-    await page.goto("/tasks"); await expect(page.getByText("Learn three constellations")).toBeVisible(); await shot(`${theme}-tasks`);
-    await page.goto("/calendar"); await expect(page.locator(".agenda").getByText("Design review")).toBeVisible(); await shot(`${theme}-month`);
-    await page.getByRole("button", { name: "Week", exact: true }).click(); await shot(`${theme}-week`);
-    await page.goto(`/notes?id=${id}`); await expect(page.locator(".prose")).toBeVisible(); await shot(`${theme}-notes`);
-    await page.getByRole("button", { name: "Edit" }).click(); await expect(page.locator("input.note-title")).toHaveCSS("font-size", "30px"); await shot(`${theme}-note-edit`);
-    await page.goto("/notes"); await expect(page.locator(".cards li")).toHaveCount(4);
-    if (test.info().project.name === "mobile") await page.locator(".places summary").click();
-    await page.getByRole("button", { name: "Open Travel" }).click(); await shot(`${theme}-note-list`);
-    await page.goto("/settings"); await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible(); await shot(`${theme}-settings`);
-    await page.goto("/tasks"); await page.getByText("Return library books").click(); await expect(page.getByRole("dialog")).toBeVisible(); await shot(`${theme}-task-dialog`);
-    await page.goto("/calendar"); await page.getByRole("button", { name: "New event" }).click(); await expect(page.getByRole("dialog")).toBeVisible(); await shot(`${theme}-event-dialog`);
-    await page.goto("/"); await page.getByRole("button", { name: "Find" }).click(); await expect(page.getByRole("dialog")).toBeVisible(); await shot(`${theme}-find`);
-    await page.goto("/sign-in"); await expect(page.locator(".sign-in .mark")).toBeVisible(); await shot(`${theme}-sign-in`);
-  }
+  await page.emulateMedia({ colorScheme: theme });
+  await page.goto("/"); await expect(page.locator(".agenda").getByText("Design review")).toBeVisible(); await shot(`${theme}-today`);
+  await page.goto("/tasks"); await expect(page.getByText("Learn three constellations")).toBeVisible(); await shot(`${theme}-tasks`);
+  await page.goto("/calendar"); await expect(page.locator(".agenda").getByText("Design review")).toBeVisible(); await shot(`${theme}-month`);
+  await page.getByRole("button", { name: "Week", exact: true }).click(); await shot(`${theme}-week`);
+  await page.goto(`/notes?id=${id}`); await expect(page.locator(".prose")).toBeVisible(); await shot(`${theme}-notes`);
+  await page.getByRole("button", { name: "Edit" }).click(); await expect(page.locator("input.note-title")).toHaveCSS("font-size", "30px"); await shot(`${theme}-note-edit`);
+  await page.goto("/notes"); await expect(page.locator(".cards li")).toHaveCount(4);
+  if (test.info().project.name === "mobile") await page.locator(".places summary").click();
+  await page.getByRole("button", { name: "Open Travel" }).click(); await shot(`${theme}-note-list`);
+  await page.goto("/settings"); await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible(); await shot(`${theme}-settings`);
+  await page.goto("/tasks"); await page.getByText("Return library books").click(); await expect(page.getByRole("dialog")).toBeVisible(); await shot(`${theme}-task-dialog`);
+  await page.goto("/calendar"); await page.getByRole("button", { name: "New event" }).click(); await expect(page.getByRole("dialog")).toBeVisible(); await shot(`${theme}-event-dialog`);
+  await page.goto("/"); await page.getByRole("button", { name: "Find" }).click(); await expect(page.getByRole("dialog")).toBeVisible(); await shot(`${theme}-find`);
+  await page.goto("/sign-in"); await expect(page.locator(".sign-in .mark")).toBeVisible(); await shot(`${theme}-sign-in`);
 });
 
 test("a browser that signed in when the app was called Luma stays signed in and keeps its unsaved text", async ({ browser }) => {
