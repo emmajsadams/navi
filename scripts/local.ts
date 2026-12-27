@@ -118,6 +118,7 @@ else if (command === "install") {
   await ensureBackend();
   let web = "";
   if (args[0] === "web") web = webOrigin();
-  await tokenCommand(args, admin, { web: () => web, mcp: () => `${tailnetOrigin()}/mcp`, command: "pnpm navi:token",
-    needs: web.startsWith("http:") ? ". It only works on this Mac; for other devices, run pnpm navi:share first" : ", with Tailscale on" });
+  try { await tokenCommand(args, admin, { web: () => web, mcp: () => `${tailnetOrigin()}/mcp`, command: "pnpm navi:token",
+    needs: web.startsWith("http:") ? ". It only works on this Mac; for other devices, run pnpm navi:share first" : ", with Tailscale on" }); }
+  catch (error) { console.error((error as Error).message); process.exitCode = 1; }
 } else { console.error("Usage: local.ts setup|from-luma|up|serve|web|install|share|backup|token"); process.exitCode = 1; }

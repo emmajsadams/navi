@@ -11,7 +11,7 @@ export const create = internalMutation({
     return null;
   },
 });
-/** About 960 requests a minute for one token, counted in 16 parts. Far above normal use; it stops a runaway client from using up the month's allowance. */
+/** About 960 requests a minute for one token, counted in 16 parts. Far above normal use. It slows a runaway client but does not stop one: at this rate the month's allowance lasts hours, and refused requests count too. */
 const SHARDS = 16, PER_SHARD = 60;
 export const authenticate = internalMutation({
   args: { hash: v.string() },
@@ -36,4 +36,12 @@ export const revoke = internalMutation({ args: { name: v.string() }, handler: as
   const live = (await ctx.db.query("accessTokens").collect()).filter((t) => t.name === name && t.revokedAt === undefined);
   for (const t of live) await ctx.db.patch(t._id, { revokedAt: Date.now() });
   return live.length;
+}});
+/** After an older backup is restored: tokens and calendar links revoked since it was made. */
+export const revokeAgain = internalMutation({ args: { rows: v.array(v.object({ hash: v.string(), revokedAt: v.number() })) }, handler: async (ctx, { rows }) => {
+  for (const { hash, revokedAt } of rows) for (const table of ["accessTokens", "calendarFeeds"] as const) {
+    const row = await ctx.db.query(table).withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
+    if (row && row.revokedAt === undefined) await ctx.db.patch(row._id, { revokedAt });
+  }
+  return null;
 }});

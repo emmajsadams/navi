@@ -19,7 +19,7 @@ A pull request's preview uses the development database. The production site has 
 
 Use `prod` for production. Merging to `main` publishes the web app but not the database code, so run `deploy` first when both change. `deploy dev` refuses to run in a checkout that has a local database, because the Convex command would disconnect it.
 
-`restore` backs up what is there, replaces everything, downloads it again and checks every row and file. A backup holds token hashes, so devices stay signed in after a move and only need the new address.
+`restore` backs up what is there, replaces everything, downloads it again and checks every row and file. It refuses a backup with missing or damaged files before touching anything. Tokens and calendar links revoked since the backup was made are revoked again straight after. A backup holds token hashes, so devices stay signed in after a move and only need the new address.
 
 ## Tokens
 
@@ -28,7 +28,7 @@ Each device has its own token, and only its hash is stored. On a public address 
 - `--read-only`: can look but not change anything. The database itself refuses changes, whatever the device calls.
 - `--days 30`: stops working after that.
 
-Revoking works from the next request. A token gets about 960 requests a minute, then an answer to try again in a minute.
+Revoking works from the next request. A token gets about 960 requests a minute, then an answer to try again in a minute. That slows a runaway device down but does not protect the monthly allowance below, so revoke its token.
 
 ## Limits
 

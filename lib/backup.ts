@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 type Row = Record<string, unknown> & { _id: string };
-export type Backup = { tables: Map<string, Map<string, string>>; contents: Map<string, string>; damaged: number };
+export type Backup = { tables: Map<string, Map<string, string>>; contents: Map<string, string>; damaged: number; absent: number };
 
 const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sorted(v)])) : value;
 /** Counters that move on every request, including the ones made while checking a move. */
@@ -28,7 +28,7 @@ export function readBackup(path: string): Backup {
     // Stored files are named after their id, with an extension.
     const storage = join(dir, "_storage");
     if (existsSync(storage)) for (const file of readdirSync(storage)) if (file !== "documents.jsonl") contents.set(file.split(".")[0], sha256(readFileSync(join(storage, file))));
-    return { tables, contents, damaged: [...expected].filter(([id, hash]) => contents.has(id) && contents.get(id) !== hash).length };
+    return { tables, contents, damaged: [...expected].filter(([id, hash]) => contents.has(id) && contents.get(id) !== hash).length, absent: [...expected.keys()].filter((id) => !contents.has(id)).length };
   } finally { if (dir !== path) rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -42,5 +42,50 @@ export function differences(before: Backup, after: Backup) {
   for (const name of [...new Set([...before.tables.keys(), ...after.tables.keys()])].sort()) compare(name, before.tables.get(name) ?? new Map(), after.tables.get(name) ?? new Map());
   compare("file contents", before.contents, after.contents);
   if (after.damaged) found.push(`files: ${after.damaged} stored file${after.damaged === 1 ? " does" : "s do"} not match ${after.damaged === 1 ? "its checksum" : "their checksums"}`);
+  // The same file can be missing from both, which is not a complete copy either.
+  const absent = Math.max(before.absent, after.absent);
+  if (absent) found.push(`files: ${absent} stored file${absent === 1 ? " has" : "s have"} no contents`);
   return found;
+}
+
+/** Downloads a backup into `dir`. Deletes nothing, so a restore cannot lose the backup it is reading. */
+export async function newBackup(dir: string, download: (path: string) => Promise<unknown>) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = join(dir, `navi-${new Date().toISOString().replace(/[:.]/g, "-")}.zip`);
+  await download(file);
+  chmodSync(file, 0o600);
+  if (statSync(file).size < 100) throw new Error(`Backup looks empty: ${file}`);
+  return file;
+}
+/** Keeps the newest 30. */
+export function pruneBackups(dir: string) {
+  for (const old of readdirSync(dir).filter((f) => /^navi-.*\.zip$/.test(f)).sort().slice(0, -30)) rmSync(join(dir, old));
+}
+
+export type Revoked = { hash: string; revokedAt: number };
+type Secret = { hash: string; revokedAt?: number };
+const SECRETS = ["accessTokens", "calendarFeeds"];
+const secrets = (backup: Backup) => SECRETS.flatMap((name) => [...(backup.tables.get(name)?.values() ?? [])].map((row) => JSON.parse(row) as Secret));
+/** The backup as it should look once those are revoked. */
+function revoking(backup: Backup, rows: Revoked[]): Backup {
+  const at = new Map(rows.map((r) => [r.hash, r.revokedAt])), tables = new Map(backup.tables);
+  for (const name of SECRETS) if (tables.has(name)) tables.set(name, new Map([...tables.get(name)!].map(([id, row]) => {
+    const parsed = JSON.parse(row) as Secret;
+    return [id, parsed.revokedAt === undefined && at.has(parsed.hash) ? JSON.stringify(sorted({ ...parsed, revokedAt: at.get(parsed.hash) })) : row];
+  })));
+  return { ...backup, tables };
+}
+type Steps = { read?: (path: string) => Backup; save: () => Promise<string>; replace: () => Promise<unknown>; revoke: (rows: Revoked[]) => Promise<unknown> };
+/** Replaces everything with a backup, and checks the result. Whatever was revoked since the backup was made stays revoked. */
+export async function restoreBackup(path: string, { read = readBackup, save, replace, revoke }: Steps) {
+  const wanted = read(path);
+  if (!wanted.tables.has("tasks")) throw new Error("That is not a Navi backup. Nothing was changed.");
+  if (wanted.absent || wanted.damaged) throw new Error(`That backup is not complete: ${wanted.absent} stored files have no contents and ${wanted.damaged} are damaged. Nothing was changed.`);
+  const safety = await save(), live = new Set(secrets(wanted).filter((s) => s.revokedAt === undefined).map((s) => s.hash));
+  const rows = secrets(read(safety)).flatMap(({ hash, revokedAt }) => (revokedAt !== undefined && live.has(hash) ? [{ hash, revokedAt }] : []));
+  await replace();
+  if (rows.length) await revoke(rows); // first thing after, because they work again until this is done
+  const found = differences(revoking(wanted, rows), read(await save()));
+  if (found.length) throw new Error(`Restored, but not everything matches:\n  ${found.join("\n  ")}\nWhat was there before is in ${safety}`);
+  return { safety, revoked: rows.length };
 }

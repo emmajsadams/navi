@@ -1,9 +1,9 @@
 import { execFile, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { differences, readBackup } from "../lib/backup";
+import { differences, newBackup, pruneBackups, readBackup, restoreBackup } from "../lib/backup";
 import { newKey, root } from "../lib/local/runtime";
 import { tokenCommand } from "../lib/token-command";
 
@@ -37,16 +37,8 @@ const setSecret = (name: keyof typeof TARGETS, key: string, value: string) => ne
   child.on("error", stop).on("exit", (code) => (code === 0 ? done() : stop(new Error(`Could not set ${key}`))));
   child.stdin.end(value);
 });
-async function backup(name: keyof typeof TARGETS) {
-  const dir = join(homedir(), "Library/Application Support/Navi/backups", `hosted-${name}`);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = join(dir, `navi-${new Date().toISOString().replace(/[:.]/g, "-")}.zip`);
-  await hosted(name, "export", "--include-file-storage", "--path", file);
-  chmodSync(file, 0o600);
-  if (statSync(file).size < 100) throw new Error(`Backup looks empty: ${file}`);
-  for (const old of readdirSync(dir).filter((f) => /^navi-.*\.zip$/.test(f)).sort().slice(0, -30)) rmSync(join(dir, old));
-  return file;
-}
+const folder = (name: keyof typeof TARGETS) => join(homedir(), "Library/Application Support/Navi/backups", `hosted-${name}`);
+const backup = (name: keyof typeof TARGETS) => newBackup(folder(name), (path) => hosted(name, "export", "--include-file-storage", "--path", path));
 const isTarget = (value: string | undefined): value is keyof typeof TARGETS => value === "dev" || value === "prod";
 
 async function main() {
@@ -79,15 +71,17 @@ async function main() {
       web: () => { if (!web) throw new Error("Set NAVI_WEB_ORIGIN to the address of the web app that uses this database."); return web; },
       mcp: () => (web ? `${web}/api/mcp` : `https://${name}.convex.site/mcp`), needs: "", command: `pnpm navi:hosted token ${target}`,
     });
-  } else if (command === "backup") console.log(`Backed up to ${await backup(target)}`);
-  else if (command === "restore" && args[0]) {
+  } else if (command === "backup") {
+    console.log(`Backed up to ${await backup(target)}`);
+    pruneBackups(folder(target));
+  } else if (command === "restore" && args[0]) {
     if (args[1] !== "--replace-everything") throw new Error(`This replaces everything in ${target} with ${args[0]}. Add --replace-everything to go on. What is there now is backed up first.`);
-    readBackup(args[0]); // readable, before anything is replaced
-    console.log(`Backed up what was there to ${await backup(target)}`);
-    await hosted(target, "import", "--replace-all", "--yes", args[0]);
-    const after = await backup(target), found = differences(readBackup(args[0]), readBackup(after));
-    if (found.length) throw new Error(`Restored, but not everything matches:\n  ${found.join("\n  ")}`);
-    console.log("Restored, and every row and file matches.");
+    const { safety, revoked } = await restoreBackup(args[0], {
+      save: () => backup(target),
+      replace: () => hosted(target, "import", "--replace-all", "--yes", args[0]),
+      revoke: (rows) => hosted(target, "run", "tokens:revokeAgain", JSON.stringify({ rows })),
+    });
+    console.log(`Restored, and every row and file matches.${revoked ? ` ${revoked} revoked since that backup ${revoked === 1 ? "is" : "are"} still revoked.` : ""}\nWhat was there before is in ${safety}`);
   } else throw new Error(USAGE);
 }
 main().catch((error: Error & { stderr?: string | Buffer }) => { console.error(String(error.stderr ?? "").trim() || error.message); process.exitCode = 1; });
