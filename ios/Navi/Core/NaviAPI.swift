@@ -5,6 +5,8 @@ struct Connection: Codable, Equatable, Sendable {
     static let hosted = "https://navi.emmajsadams.com/api/mcp"
     var url: URL
     var token: String
+    /// Cancels a phone paired as "iphone", as the setup steps say. Each Navi has its own tokens.
+    var revokeCommand: String { url.absoluteString == Self.hosted ? "pnpm navi:hosted token prod revoke iphone" : "pnpm navi:token revoke iphone" }
 
     /// Reads the link in the QR code from `pnpm navi:hosted token prod pair <name>`.
     init?(link: URL) {
@@ -28,7 +30,7 @@ enum NaviError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notConnected: "Connect to Navi in Settings first."
-        case .unreachable: "Can't reach Navi. Check your internet connection, then try again."
+        case .unreachable: "Can't reach Navi. Check your internet connection, and Tailscale if you use it, then try again."
         case .unauthorized: "This device's access was revoked or is wrong. Pair it again in Settings."
         case .conflict: "This was changed somewhere else, so nothing was saved. You're now seeing the latest version. Try again."
         case .rejected(let message): message

@@ -214,8 +214,10 @@ final class NaviUITests: XCTestCase {
         try fold(to: 110); shot("duo-2-note-half-folded")
         try fold(to: 0)
         XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5), "The note is still open")
-        XCTAssertFalse(app.buttons["Add note"].isHittable, "Only the note fits")
-        shot("duo-3-note-closed")
+        let covered = expectation(for: NSPredicate(format: "isHittable == false"), evaluatedWith: app.buttons["Add note"])
+        let result = XCTWaiter().wait(for: [covered], timeout: 10) // a busy Mac takes longer to finish the change of screen
+        shot("duo-3-note-closed") // before checking, so a failure shows what was there
+        XCTAssertEqual(result, .completed, "Only the note fits")
         goBack()
         XCTAssertTrue(app.staticTexts["Paint colors"].waitForExistence(timeout: 5), "There is a way back to the list")
         XCTAssertTrue(app.buttons["Add note"].isHittable)

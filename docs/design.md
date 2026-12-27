@@ -2,7 +2,7 @@
 
 How Navi looks, on every device. The owner approved this direction on December 26, 2026.
 
-**Status:** the web, iPhone and Mac apps follow this page. Build anything new, such as the Apple Watch app, to it too.
+**Status:** the web, iPhone, Mac and Apple Watch apps follow this page. Build anything new to it too.
 
 ## The idea
 

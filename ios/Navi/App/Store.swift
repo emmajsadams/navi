@@ -142,7 +142,7 @@ final class Store {
         let report = report ?? { self.failure = $0 }
         do { try await change(); return true }
         catch is CancellationError { return false }
-        catch NaviError.unreachable { report("Can't reach Navi, so this may not have been saved. Check your internet connection, then try again."); return false }
+        catch NaviError.unreachable { report("Can't reach Navi, so this may not have been saved. Check your internet connection, and Tailscale if you use it, then try again."); return false }
         catch { report(error.localizedDescription); await refresh(); return false }
     }
 
@@ -230,7 +230,7 @@ final class Store {
             if case .complete(let id, _) = request { Notifications.shared.clearFailure(task: id) }
             return WatchReply(snapshot: watchSnapshot, version: changed.first?.version)
         } catch NaviError.unreachable where request != .refresh {
-            return WatchReply(snapshot: watchSnapshot, problem: "Your iPhone can't reach Navi, so this may not have been saved. Check its internet connection, then try again.", isUnsure: true)
+            return WatchReply(snapshot: watchSnapshot, problem: "Your iPhone can't reach Navi, so this may not have been saved. Check its internet connection, and Tailscale if you use it, then try again.", isUnsure: true)
         } catch {
             if request != .refresh { await refresh() }
             return WatchReply(snapshot: watchSnapshot, problem: error is CancellationError ? NaviError.notConnected.localizedDescription : error.localizedDescription)

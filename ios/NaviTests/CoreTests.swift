@@ -37,6 +37,18 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(info["NSPrivacyTracking"] as? Bool, false)
         let used = try XCTUnwrap(info["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
         XCTAssertEqual(used.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" }?["NSPrivacyAccessedAPITypeReasons"] as? [String], ["CA92.1"])
+        // Tasks and notes are kept on the hosted Navi, which Apple counts as collecting them.
+        let kept = try XCTUnwrap(info["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
+        XCTAssertEqual(kept.map { $0["NSPrivacyCollectedDataType"] as? String }, ["NSPrivacyCollectedDataTypeOtherUserContent"])
+        XCTAssertEqual(kept.first?["NSPrivacyCollectedDataTypeLinked"] as? Bool, true)
+        XCTAssertEqual(kept.first?["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
+        XCTAssertEqual(kept.first?["NSPrivacyCollectedDataTypePurposes"] as? [String], ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
+    }
+
+    /// The wrong command would leave this phone's token working, or cancel another device's.
+    func testRevokingNamesTheNaviThisPhoneUses() {
+        XCTAssertEqual(Connection(address: Connection.hosted, token: secret)?.revokeCommand, "pnpm navi:hosted token prod revoke iphone")
+        XCTAssertEqual(Connection(address: "https://mac.example.ts.net:8447/mcp", token: secret)?.revokeCommand, "pnpm navi:token revoke iphone")
     }
 
     func testPairingLink() {

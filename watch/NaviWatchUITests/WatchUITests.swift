@@ -20,6 +20,8 @@ final class WatchUITests: XCTestCase {
         XCTAssertTrue(row("Send the invoice").waitForExistence(timeout: 30))
         shot("1-today")
         app.buttons["Complete Send the invoice"].tap()
+        // On a slow machine the loading screen can still be on top, and takes the tap.
+        if !app.buttons["Undo"].waitForExistence(timeout: 5) { app.buttons["Complete Send the invoice"].tap() }
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
         XCTAssertTrue(row("Send the invoice").waitForNonExistence(timeout: 5))
         shot("2-undo")
@@ -70,8 +72,10 @@ final class WatchUITests: XCTestCase {
 
     @MainActor func testWithoutAPhoneItExplainsHowToConnect() {
         start()
-        XCTAssertTrue(app.staticTexts["Connect on your iPhone"].waitForExistence(timeout: 30))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Can't reach your iPhone")).firstMatch.waitForExistence(timeout: 10))
+        // Xcode starts the paired iPhone if there is one. The app then waits up to 34 seconds for an answer, and says none came.
+        XCTAssertTrue(app.staticTexts["Connect on your iPhone"].waitForExistence(timeout: 60))
+        let problem = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Can't reach your iPhone", "Your iPhone didn't answer")
+        XCTAssertTrue(app.staticTexts.matching(problem).firstMatch.waitForExistence(timeout: 10))
         shot("6-connect")
     }
 
