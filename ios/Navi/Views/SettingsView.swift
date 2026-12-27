@@ -39,7 +39,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .confirmationDialog("Disconnect this phone?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
                 Button("Disconnect", role: .destructive) { store.disconnect() }
-            } message: { Text("This removes the saved tasks, reminders and access token from this phone. Your data in Navi stays. To cancel the token itself, run \(store.connection?.revokeCommand ?? "") on your computer.") }
+            } message: { Text(Connection.disconnectMessage(store.connection)) }
             .task(id: phase) { await check(); await store.syncReminders() }
         }
     }

@@ -48,7 +48,10 @@ final class CoreTests: XCTestCase {
     /// The wrong command would leave this phone's token working, or cancel another device's.
     func testRevokingNamesTheNaviThisPhoneUses() {
         XCTAssertEqual(Connection(address: Connection.hosted, token: secret)?.revokeCommand, "pnpm navi:hosted token prod revoke iphone")
+        XCTAssertEqual(Connection(address: Connection.hosted + "/", token: secret)?.revokeCommand, "pnpm navi:hosted token prod revoke iphone")
         XCTAssertEqual(Connection(address: "https://mac.example.ts.net:8447/mcp", token: secret)?.revokeCommand, "pnpm navi:token revoke iphone")
+        XCTAssertFalse(Connection.disconnectMessage(nil).contains("To cancel the token"), "Sample data has no token to cancel")
+        XCTAssertTrue(Connection.disconnectMessage(Connection(address: Connection.hosted, token: secret)).contains("run pnpm navi:hosted token prod revoke iphone on your computer"))
     }
 
     func testPairingLink() {
