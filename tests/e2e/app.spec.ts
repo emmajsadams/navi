@@ -138,7 +138,7 @@ test("a slow first load shows the page's heading and quiet placeholder rows", as
   let answer = () => {};
   const held = new Promise<void>((done) => { answer = done; });
   await page.route("**/api/navi", async (route) => { await held; await route.continue().catch(() => {}); });
-  for (const [path, title] of [["/", "Today"], ["/tasks", "Tasks"], ["/notes", "Notes"], ["/calendar", "Calendar"]] as const) {
+  for (const [path, title] of [["/", "Today"], ["/tasks", "Tasks"], ["/notes", "Notes"], ["/memory", "Memory"], ["/calendar", "Calendar"]] as const) {
     await page.goto(path);
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(page.locator(".ghost").first()).toHaveCSS("opacity", "1");

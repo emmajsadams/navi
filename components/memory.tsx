@@ -12,7 +12,7 @@ const source = (m: Memory) => (m.from === "you" ? `Added by you, ${day(m.created
 export function MemoryPage() {
   const { data, call, attempt, toast } = useNavi();
   const [editing, setEditing] = useState<Memory | "new" | null>(null), [working, setWorking] = useState<string | null>(null);
-  if (!data) return <Loading />;
+  if (!data) return <Loading title="Memory" line />;
   const { waiting, kept, forgotten } = data.memories;
   const change = async (m: Memory, fn: string, args: object = {}) => {
     setWorking(m.id);

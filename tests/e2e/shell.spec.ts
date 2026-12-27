@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import AxeBuilder from "@axe-core/playwright";
 test("unconfigured app fails closed on every resource, with accessible responsive layout", async ({ page, request }) => {
-  for (const route of ["/", "/tasks", "/notes", "/calendar", "/settings", "/sign-in"]) {
+  for (const route of ["/", "/tasks", "/notes", "/memory", "/calendar", "/settings", "/sign-in"]) {
     await page.goto(route);
     await expect(page.getByRole("heading", { name: "Setup unavailable" })).toBeVisible();
     await expect(page.getByRole("checkbox")).toHaveCount(0);
