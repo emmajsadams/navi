@@ -136,6 +136,9 @@ export default defineSchema({
   }).index("by_owner", ["owner"]),
 
   // One per connected client. Only a hash is stored, so a leaked database does not leak access.
+  // Accounts that have signed in to the web app as the admin. A connector may act for one only while its email is still the admin's.
+  accounts: defineTable({ issuer: v.string(), subject: v.string(), email: v.string(), timeZone: v.string(), signedInAt: v.number() }).index("by_subject", ["issuer", "subject"]),
+
   accessTokens: defineTable({
     hash: v.string(),
     subject: v.string(),
@@ -143,10 +146,11 @@ export default defineSchema({
     timeZone: v.string(),
     readOnly: v.optional(v.boolean()),
     expiresAt: v.optional(v.number()),
+    account: v.optional(v.string()), // the email this browser signed in with; it stops working when that is no longer the admin
     lastUsedAt: v.optional(v.number()),
     revokedAt: v.optional(v.number()),
   }).index("by_hash", ["hash"]),
 
-  // Requests per token in the current minute, spread over several rows so that requests at the same moment do not wait for each other.
-  tokenUse: defineTable({ token: v.id("accessTokens"), shard: v.number(), minute: v.number(), used: v.number() }).index("by_token", ["token", "shard"]),
+  // Requests per token, or per account for connectors, in the current minute, spread over several rows so that requests at the same moment do not wait for each other.
+  tokenUse: defineTable({ token: v.string(), shard: v.number(), minute: v.number(), used: v.number() }).index("by_token", ["token", "shard"]),
 });

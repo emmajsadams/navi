@@ -58,7 +58,6 @@ async function main() {
       await setSecret(target, "NAVI_SIGNING_KEY", Buffer.from(pem).toString("base64"));
       await setSecret(target, "NAVI_JWKS", jwks);
     }
-    if (!set.has("CLERK_JWT_ISSUER_DOMAIN")) await setSecret(target, "CLERK_JWT_ISSUER_DOMAIN", "none");
     const push = target === "dev" ? ["dev", "--once"] : ["deploy"];
     const env = { ...process.env };
     delete env.CONVEX_DEPLOY_KEY; // it would choose a different database

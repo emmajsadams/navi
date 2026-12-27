@@ -2,6 +2,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { ConvexHttpClient } from "convex/browser";
 import { httpRouter } from "convex/server";
 import { ConvexError } from "convex/values";
+import { accounts, challenge, connectorFrom, JWT, personFrom, resourceMetadata } from "../lib/account";
 import { addDays, toICS } from "../lib/calendar";
 import { dateIn, sha256, signOwner } from "../lib/token";
 import { describeFailure } from "../lib/log";
@@ -18,6 +19,16 @@ async function authenticate(ctx: ActionCtx, request: Request) {
   return secret ? await ctx.runMutation(internal.tokens.authenticate, { hash: await sha256(secret) }) : null;
 }
 const BUSY = "Too many requests from this device. Wait a minute and try again", LATER = { "retry-after": "60" };
+/** Claude, ChatGPT and others that the admin let in through their account, rather than with a device token. MCP only. */
+async function connector(ctx: ActionCtx, request: Request) {
+  const token = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "", settings = accounts();
+  if (!settings || !JWT.test(token)) return null;
+  const web = process.env.NAVI_WEB_ORIGIN?.trim();
+  const found = await connectorFrom(token, settings, [`${process.env.CONVEX_SITE_URL}/mcp`, ...(web ? [`${web}/api/mcp`] : [])]);
+  if (!found) return null;
+  const admin = await ctx.runMutation(internal.tokens.connector, { issuer: settings.issuer, subject: found.subject });
+  return admin === "busy" ? admin : admin ? { ...admin, name: found.name } : ("stranger" as const);
+}
 /** Data calls go through the same verified-identity checks as everything else. */
 async function connect(token: { subject: string; readOnly: boolean }) {
   const convex = new ConvexHttpClient(process.env.CONVEX_CLOUD_URL!, { logger: false });
@@ -26,9 +37,11 @@ async function connect(token: { subject: string; readOnly: boolean }) {
 }
 
 /** Stateless MCP over HTTP. The access token picks the owner. */
+const METADATA = "/.well-known/oauth-protected-resource/mcp";
 const mcp = httpAction(async (ctx, request) => {
-  const token = await authenticate(ctx, request);
-  if (!token) return refuse(401, "Missing, invalid or revoked Navi access token", { "www-authenticate": "Bearer" });
+  const token = (await authenticate(ctx, request)) ?? (await connector(ctx, request));
+  if (!token) return refuse(401, "Missing, invalid or revoked Navi access token", { "www-authenticate": challenge(accounts() && `${process.env.CONVEX_SITE_URL}${METADATA}`) });
+  if (token === "stranger") return refuse(403, "This account can't use Navi. If it is yours, sign in to Navi in a browser once, then try again");
   if (token === "busy") return refuse(429, BUSY, LATER);
   if (request.method !== "POST") return refuse(405, "Use POST", { allow: "POST" });
   const body = await request.text();
@@ -117,7 +130,34 @@ const feed = httpAction(async (ctx, request) => {
   });
 });
 
+/** The web app's server calls this after someone signs in with an account. */
+const signIn = httpAction(async (ctx, request) => {
+  const settings = accounts();
+  if (!settings) return json(403, { error: "Signing in with an account is off" });
+  const { idToken, timeZone } = (await request.json().catch(() => ({}))) as { idToken?: unknown; timeZone?: unknown };
+  const person = typeof idToken === "string" && idToken.length < 10_000 ? await personFrom(idToken, settings) : null;
+  if (!person) return json(401, { error: "That sign-in is not valid" });
+  if (!person.allowed) return json(403, { error: "This account can't use Navi" });
+  let zone = "UTC";
+  try { zone = new Intl.DateTimeFormat("en-US", { timeZone: String(timeZone) }).resolvedOptions().timeZone; } catch { /* keep UTC */ }
+  const token = `navi_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "")}`;
+  const expiresAt = await ctx.runMutation(internal.tokens.signedIn, { hash: await sha256(token), issuer: settings.issuer, subject: person.subject, email: person.email, timeZone: zone });
+  return json(200, { token, expiresAt });
+});
+const signOut = httpAction(async (ctx, request) => {
+  const secret = /^Bearer (navi_[A-Za-z0-9_-]{43})$/.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (secret) await ctx.runMutation(internal.tokens.signOut, { hash: await sha256(secret) });
+  return json(200, { ok: true });
+});
+const metadata = httpAction(async () => {
+  const settings = accounts();
+  return settings ? json(200, resourceMetadata(`${process.env.CONVEX_SITE_URL}/mcp`, settings.issuer), { "access-control-allow-origin": "*" }) : json(404, { error: "Not found" });
+});
+
 const http = httpRouter();
+http.route({ path: "/session", method: "POST", handler: signIn });
+http.route({ path: "/session", method: "DELETE", handler: signOut });
+http.route({ path: METADATA, method: "GET", handler: metadata });
 for (const method of ["GET", "POST", "DELETE"] as const) http.route({ path: "/mcp", method, handler: mcp });
 http.route({ path: "/app", method: "POST", handler: web });
 http.route({ path: "/files", method: "POST", handler: upload });

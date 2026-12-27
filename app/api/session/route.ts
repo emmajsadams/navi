@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { callBackend, OLD_SESSION, sameOrigin, SESSION, setupAvailable, TOKEN } from "../../../lib/setup";
+import { callBackend, OLD_SESSION, sameOrigin, SESSION, setupAvailable, siteUrl, TOKEN } from "../../../lib/setup";
 
 /** Signs in by keeping the device's access token in a cookie that page scripts cannot read. */
 export async function POST(request: Request) {
@@ -16,6 +16,9 @@ export async function POST(request: Request) {
 }
 export async function DELETE(request: Request) {
   if (!sameOrigin(request)) return Response.json({ error: "Refused" }, { status: 403 });
+  const token = (await cookies()).get(SESSION)?.value ?? "", site = siteUrl();
+  // Cancels a session made by signing in with an account. A token made for this device stays valid, as before. Signing out works even if this fails.
+  if (site && TOKEN.test(token)) await fetch(`${site}/session`, { method: "DELETE", headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(5_000) }).catch(() => {});
   (await cookies()).delete(SESSION);
   (await cookies()).delete(OLD_SESSION); // or the next page would sign in again with it
   return Response.json({ ok: true });
