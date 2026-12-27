@@ -37,4 +37,4 @@ Tasks from the last sync stay readable. Notes and all changes need a connection,
 
 ## Tests
 
-CI runs the unit and UI tests in a simulator and uploads screenshots. UI tests launch with `-demo`, which uses made-up data in memory; they do not prove the backend works. Locally: `xcodebuild test -project ios/Navi.xcodeproj -scheme Navi -destination 'platform=iOS Simulator,name=iPhone 17'`. Two UI tests need a phone that folds; they run only when the simulator is an iPhone Duo.
+CI runs the unit and UI tests in a simulator and uploads screenshots. It does so only for changes that can affect the app; [apple-checks.sh](../scripts/apple-checks.sh) decides that for all three apps. UI tests launch with `-demo`, which uses made-up data in memory; they do not prove the backend works. Locally: `xcodebuild test -project ios/Navi.xcodeproj -scheme Navi -destination 'platform=iOS Simulator,name=iPhone 17'`. Two UI tests need a phone that folds; they run only when the simulator is an iPhone Duo.
