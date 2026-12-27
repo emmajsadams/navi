@@ -1,11 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import qr from "qrcode-terminal";
 import { admin, agentFile, agentLabel, buildWeb, ensureBackend, localSite, moveFromLuma, root, setup, startBackend, startWeb, stopBackend, WEB_PORT, type Agent } from "../lib/local/runtime";
-import { isOurs, pairingLink, sha256, signInLink } from "../lib/token";
+import { isOurs } from "../lib/token";
+import { tokenCommand } from "../lib/token-command";
 
 const PORT = 8447;
 const backups = join(homedir(), "Library/Application Support/Navi/backups");
@@ -116,17 +115,10 @@ else if (command === "install") {
   sh("tailscale", "serve", "--bg", `--https=${PORT}`, web);
   console.log(`Your tailnet can reach Navi at ${tailnetOrigin()} and its MCP server at ${tailnetOrigin()}/mcp`);
 } else if (command === "token") {
-  const [action, name] = args;
   await ensureBackend();
-  if (["create", "pair", "web"].includes(action) && /^[\w.-]{1,60}$/.test(name ?? "")) {
-    // Before the token exists, so failing here leaves none behind.
-    const web = action === "web" ? webOrigin() : "", url = action === "web" ? "" : `${tailnetOrigin()}/mcp`;
-    const secret = `navi_${randomBytes(32).toString("base64url")}`;
-    await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(secret), subject: "me", name, timeZone: args[2] ?? Intl.DateTimeFormat().resolvedOptions().timeZone }));
-    if (action === "pair") qr.generate(pairingLink(url, secret), { small: true }, (code) => console.log(`Scan this with the iPhone's Camera, with Tailscale on. It gives full access to Navi, so don't share or screenshot it.\n\n${code}\nIf it was seen by anyone else: pnpm navi:token revoke ${name}`));
-    else if (action === "web") console.log(`Open this once in the browser you want to sign in${web.startsWith("https") ? ", with Tailscale on" : ". It only works on this Mac; for other devices, run pnpm navi:share first"}. It gives full access to Navi, so don't share it.\n\n  ${signInLink(web, secret)}\n\nTo cancel it: pnpm navi:token revoke ${name}`);
-    else console.log(`Token for ${name}. It is shown only once:\n\n  ${secret}\n\nOn that device, for Claude Code:\n  claude mcp add --scope user --transport http navi ${url} --header "Authorization: Bearer ${secret}"\n\nFor Codex, set NAVI_TOKEN to the token in your shell profile, then:\n  codex mcp add navi --url ${url} --bearer-token-env-var NAVI_TOKEN`);
-  } else if (action === "list") console.log(await admin("run", "tokens:list"));
-  else if (action === "revoke" && name) console.log(`Revoked ${await admin("run", "tokens:revoke", JSON.stringify({ name }))} token(s) named ${name}`);
-  else { console.error("Usage: pnpm navi:token create|pair|web <device-name> [time-zone] | list | revoke <device-name>"); process.exitCode = 1; }
+  let web = "";
+  if (args[0] === "web") web = webOrigin();
+  try { await tokenCommand(args, admin, { web: () => web, mcp: () => `${tailnetOrigin()}/mcp`, command: "pnpm navi:token",
+    needs: web.startsWith("http:") ? ". It only works on this Mac; for other devices, run pnpm navi:share first" : ", with Tailscale on" }); }
+  catch (error) { console.error((error as Error).message); process.exitCode = 1; }
 } else { console.error("Usage: local.ts setup|from-luma|up|serve|web|install|share|backup|token"); process.exitCode = 1; }

@@ -8,6 +8,11 @@ export function siteUrl() {
     return url.protocol === "https:" || ["127.0.0.1", "localhost"].includes(url.hostname) ? url.origin : null;
   } catch { return null; }
 }
+/** Where a page may send large files directly: this deployment's own storage, or nowhere for a database on this machine. */
+export function appOrigins(site: string | undefined) {
+  const name = /^https:\/\/([a-z0-9.-]+)\.convex\.site\/?$/.exec(site?.trim() ?? "")?.[1];
+  return name ? [`https://${name}.convex.cloud`] : [];
+}
 export const setupAvailable = () => siteUrl() !== null;
 export const SESSION = "navi_session";
 export const OLD_SESSION = "luma_session"; // before the app was renamed

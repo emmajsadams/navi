@@ -18,6 +18,8 @@ export const add = mutation({ args: { storageId: v.id("_storage"), name: v.strin
   if (!stored || (await ctx.db.query("files").withIndex("by_storage", (q) => q.eq("storageId", args.storageId)).first())) return fail("Not found: no such upload");
   if (stored.size > MAX_FILE) fail("Files can be at most 20 MB");
   if (!/^[0-9a-f]{64}$/.test(args.hash)) fail("hash must be SHA-256 hex");
+  // Convex gives its own checksum in base64. A wrong one here would join two different files, or make a backup look damaged.
+  if (stored.sha256 !== args.hash && stored.sha256 !== btoa(String.fromCharCode(...args.hash.match(/../g)!.map((b) => parseInt(b, 16))))) fail("That checksum does not match the file");
   const same = await ctx.db.query("files").withIndex("by_hash", (q) => q.eq("owner", owner).eq("hash", args.hash)).first();
   if (same) { await ctx.storage.delete(args.storageId); return view(same); }
   const type = /^[\w.+-]+\/[\w.+-]+$/.test(args.type) ? args.type.toLowerCase() : "application/octet-stream";

@@ -135,13 +135,23 @@ export default defineSchema({
     title: v.string(),
   }).index("by_owner", ["owner"]),
 
+  // The account that last signed in to the web app as the admin; at most one. `email` is what it was then: a change at the
+  // account service is noticed only at the next sign-in. Connectors may act for this account and no other.
+  accounts: defineTable({ issuer: v.string(), subject: v.string(), email: v.string(), timeZone: v.string(), signedInAt: v.number() }).index("by_subject", ["issuer", "subject"]),
+
   // One per connected client. Only a hash is stored, so a leaked database does not leak access.
   accessTokens: defineTable({
     hash: v.string(),
     subject: v.string(),
     name: v.string(),
     timeZone: v.string(),
+    readOnly: v.optional(v.boolean()),
+    expiresAt: v.optional(v.number()),
+    account: v.optional(v.string()), // the email this browser signed in with; it stops working when that is no longer the admin
     lastUsedAt: v.optional(v.number()),
     revokedAt: v.optional(v.number()),
   }).index("by_hash", ["hash"]),
+
+  // Requests per token, or per account for connectors, in the current minute, spread over several rows so that requests at the same moment do not wait for each other.
+  tokenUse: defineTable({ token: v.string(), shard: v.number(), minute: v.number(), used: v.number() }).index("by_token", ["token", "shard"]),
 });

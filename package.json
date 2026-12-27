@@ -27,6 +27,7 @@
     "navi:install": "tsx scripts/local.ts install",
     "navi:share": "tsx scripts/local.ts share",
     "navi:backup": "tsx scripts/local.ts backup",
+    "navi:hosted": "tsx scripts/hosted.ts",
     "navi:token": "tsx scripts/local.ts token",
     "navi:import": "tsx scripts/import.ts"
   },
