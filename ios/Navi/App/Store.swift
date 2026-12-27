@@ -47,6 +47,7 @@ final class Store {
 
     /// Saves the connection only after it has worked once.
     func connect(_ new: Connection) async throws {
+        if isDemo { throw NaviError.rejected("This is sample data. Open Navi normally to connect.") }
         let candidate = LiveAPI(new)
         let found = try await candidate.openTasks()
         try Keychain.save(new)
@@ -57,7 +58,8 @@ final class Store {
         await saved(at: Date())
     }
     func disconnect() {
-        Keychain.clear(); Cache.clear(); Notifications.shared.clear()
+        // Sample data must not remove the real connection of a Navi on the same device.
+        if !isDemo { Keychain.clear(); Cache.clear(); Notifications.shared.clear() }
         writes += 1; session += 1
         connection = nil; api = nil; tasks = []; notes = []; notesTotal = 0; lastSync = nil; syncProblem = nil; notesProblem = nil; undo = nil; openedTask = nil; reminderCount = 0
     }
@@ -128,7 +130,7 @@ final class Store {
         let report = report ?? { self.failure = $0 }
         do { try await change(); return true }
         catch is CancellationError { return false }
-        catch NaviError.unreachable { report("Can't reach Navi, so this may not have been saved. Check that Tailscale is on and your Mac is awake, then try again."); return false }
+        catch NaviError.unreachable { report("Can't reach Navi, so this may not have been saved. Check that Tailscale is on and the Mac that runs Navi is awake, then try again."); return false }
         catch { report(error.localizedDescription); await refresh(); return false }
     }
 
@@ -151,10 +153,12 @@ final class Store {
 
     /// `requestId` stays the same across retries of one form, so trying again never creates a duplicate. If an earlier try did
     /// get through, Navi answers with that task, and anything typed since is then saved to it.
-    func create(_ draft: TaskDraft, requestId: String, isRetry: Bool) async throws {
+    @discardableResult
+    func create(_ draft: TaskDraft, requestId: String, isRetry: Bool) async throws -> String? {
         let made = try await send("create_tasks", ["tasks": .array([.object(draft.creation)]), "requestId": .string(requestId)], as: [NaviTask].self)
         await apply(made)
         if isRetry, let task = made.first { try await save(draft, to: task) }
+        return made.first?.id
     }
     func save(_ draft: TaskDraft, to task: NaviTask) async throws {
         let changes = draft.changes(from: task)
@@ -195,9 +199,11 @@ final class Store {
         try await complete(task)
     }
 
-    func createNote(title: String, body: String, requestId: String, isRetry: Bool) async throws {
+    @discardableResult
+    func createNote(title: String, body: String, requestId: String, isRetry: Bool) async throws -> String {
         let made = try await send("create_note", ["title": .string(title), "body": .string(body), "requestId": .string(requestId)], as: Saved.self)
         if isRetry { _ = try await saveNote(try await note(made.id), title: title, body: body) } else { await loadNotes() }
+        return made.id
     }
     func saveNote(_ note: Note, title: String, body: String) async throws -> Note {
         var changes: [String: JSONValue] = [:]

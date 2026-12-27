@@ -1,0 +1,122 @@
+import Foundation
+import Observation
+
+/// A task being added or edited. It lives outside the views, so moving to another task or closing the window loses nothing.
+@MainActor @Observable
+final class TaskEdit: Identifiable {
+    /// The version being edited, or nil for a new task.
+    private(set) var task: NaviTask?
+    var draft: TaskDraft
+    private(set) var original: TaskDraft
+    private(set) var saving = false
+    var problem: String?
+    // Kept across retries, so trying again never adds the task twice.
+    private var requestId = UUID().uuidString
+    private var tried = false
+
+    init(_ task: NaviTask) { self.task = task; draft = TaskDraft(task); original = TaskDraft(task) }
+    init(new draft: TaskDraft) { self.draft = draft; self.original = draft }
+
+    var isChanged: Bool { draft != original }
+    var canSave: Bool { !saving && isChanged && !draft.trimmedTitle.isEmpty }
+
+    func revert() { draft = original; problem = nil }
+
+    /// Takes the newest version, unless there is something typed here that it would replace.
+    func adopt(_ new: NaviTask) {
+        if !isChanged, !saving, new != task { show(new) }
+    }
+    private func show(_ new: NaviTask) { task = new; original = TaskDraft(new); draft = original }
+
+    /// Returns the saved task's id, or nil if nothing was saved. `problem` then says why.
+    func save(to store: Store) async -> String? {
+        if draft.trimmedTitle.isEmpty { problem = "Give the task a title first."; return nil }
+        guard canSave else { return nil }
+        saving = true
+        defer { saving = false }
+        problem = nil
+        var id = task?.id
+        let saved = await store.attempt(report: { self.problem = $0 }) {
+            if let task { try await saveEdit(of: task, to: store) } else {
+                let retry = tried
+                tried = true
+                id = try await store.create(draft, requestId: requestId, isRetry: retry)
+            }
+        }
+        return saved ? id : nil
+    }
+    private func saveEdit(of old: NaviTask, to store: Store) async throws {
+        do { try await store.save(draft, to: old) } catch NaviError.conflict {
+            await store.refresh()
+            guard let new = store.tasks.first(where: { $0.id == old.id }) else { throw NaviError.rejected("This task was finished or deleted somewhere else, so your changes can't be saved.") }
+            guard new.version != old.version else { throw NaviError.unreachable }
+            let mine = draft.rebased(from: old, onto: new)
+            show(new)
+            draft = mine
+            throw NaviError.rejected("This task was also changed somewhere else. Your edits are still here, with the other changes added. Check it, then save again.")
+        }
+        if let new = store.tasks.first(where: { $0.id == old.id }) { show(new) }
+    }
+}
+
+/// A note being read or edited.
+@MainActor @Observable
+final class NoteEdit: Identifiable {
+    /// The version on screen, or nil for a new note or one still loading.
+    private(set) var note: Note?
+    let id: String?
+    var title = ""
+    var text = ""
+    var isEditing: Bool
+    private(set) var saving = false
+    /// The version someone else saved while this one was being edited.
+    var theirs: Note?
+    var problem: String?
+    private var requestId = UUID().uuidString
+    private var tried = false
+
+    init() { id = nil; isEditing = true }
+    init(id: String) { self.id = id; isEditing = false }
+
+    var isChanged: Bool { title != (note?.title ?? "") || text != (note?.body ?? "") }
+    var canSave: Bool { !saving && isChanged && !title.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private func show(_ new: Note) { note = new; title = new.title; text = new.body; theirs = nil; problem = nil }
+    func revert() { title = note?.title ?? ""; text = note?.body ?? ""; isEditing = false }
+
+    func load(from store: Store) async {
+        guard let id else { return }
+        do {
+            let latest = try await store.note(id)
+            if !isChanged, !saving { show(latest) }
+        } catch is CancellationError {} catch { problem = error.localizedDescription }
+    }
+
+    /// Returns the saved note's id, or nil if nothing was saved. `problem` or `theirs` then says why.
+    func save(to store: Store) async -> String? {
+        if title.trimmingCharacters(in: .whitespaces).isEmpty { problem = "Give the note a title first."; return nil }
+        guard canSave else { return nil }
+        saving = true
+        defer { saving = false }
+        var id = id
+        let saved = await store.attempt(report: { self.problem = $0 }) {
+            if let note {
+                do { show(try await store.saveNote(note, title: title, body: text)) }
+                catch NaviError.conflict { theirs = try await store.note(note.id); throw CancellationError() }
+            } else {
+                let retry = tried
+                tried = true
+                id = try await store.createNote(title: title, body: text, requestId: requestId, isRetry: retry)
+            }
+        }
+        if saved { isEditing = false }
+        return saved ? id : nil
+    }
+    func useTheirs() { if let theirs { show(theirs); isEditing = false } }
+    /// Saves over the other version, once the person has said so.
+    func replaceTheirs(in store: Store) async {
+        guard let latest = theirs else { return }
+        note = latest; theirs = nil
+        if isChanged { _ = await save(to: store) } else { isEditing = false }
+    }
+}

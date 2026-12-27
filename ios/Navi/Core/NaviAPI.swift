@@ -26,8 +26,8 @@ enum NaviError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notConnected: "Connect to Navi in Settings first."
-        case .unreachable: "Can't reach Navi. Check that Tailscale is on and your Mac is awake."
-        case .unauthorized: "This phone's access was revoked or is wrong. Pair it again in Settings."
+        case .unreachable: "Can't reach Navi. Check that Tailscale is on and the Mac that runs Navi is awake."
+        case .unauthorized: "This device's access was revoked or is wrong. Pair it again in Settings."
         case .conflict: "This was changed somewhere else, so nothing was saved. You're now seeing the latest version. Try again."
         case .rejected(let message): message
         case .unexpected(let detail): "Navi gave an unexpected answer (\(detail))."
