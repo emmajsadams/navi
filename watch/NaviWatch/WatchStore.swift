@@ -26,6 +26,8 @@ final class WatchStore {
         var id = UUID().uuidString
         /// Nil while it is being sent.
         var problem: String?
+        /// It may have been saved even though there was a problem.
+        var isUnsure = false
     }
     private(set) var unsent: [NewTask] = []
 
@@ -59,6 +61,12 @@ final class WatchStore {
         SavedTasks(snapshot: new, isDemo: isDemo).save()
         if old?.tasks != new.tasks || old?.leftOut != new.leftOut || old?.isConnected != new.isConnected { WidgetCenter.shared.reloadAllTimelines() }
         Reminders.shared.sync(new)
+    }
+
+    func opened() async {
+        // Only an open app may ask to send reminders, and the refresh below may not reach the phone.
+        if saves, let snapshot { Reminders.shared.sync(snapshot) }
+        await refresh()
     }
 
     func refresh() async {
@@ -124,6 +132,7 @@ final class WatchStore {
         } catch {
             guard let index = unsent.firstIndex(where: { $0.id == new.id }) else { return } // the phone was disconnected meanwhile
             unsent[index].problem = error.localizedDescription
+            unsent[index].isUnsure = (error as? PhoneProblem)?.isUnsure ?? false
             failure = "\(new.title)\n\n\(error.localizedDescription)"
         }
     }
@@ -131,7 +140,10 @@ final class WatchStore {
     /// A reminder may be old. If the task moved since, say so rather than complete the wrong occurrence.
     func completeFromReminder(taskId: String, keys: [String]) async throws {
         try await ask(.refresh)
-        guard let task = snapshot?.tasks.first(where: { $0.id == taskId }) else { return } // already finished or deleted
+        guard let task = snapshot?.tasks.first(where: { $0.id == taskId }) else { // already finished or deleted
+            if saves { Reminders.shared.clearFailure(task: taskId) }
+            return
+        }
         guard let remindAt = task.remindAt, keys.contains(ReminderPlan.key(taskId, remindAt)) else {
             throw PhoneProblem(message: "The task was changed or already done after this reminder. Open Navi to check.")
         }

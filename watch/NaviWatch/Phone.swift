@@ -40,7 +40,7 @@ final class PairedPhone: NSObject, Phone, WCSessionDelegate {
     func ask(_ request: WatchRequest) async throws -> WatchReply {
         let session = WCSession.default
         // Right after launch the connection takes a moment to come up.
-        for _ in 0..<20 where session.activationState != .activated || !session.isReachable { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<40 where session.activationState != .activated || !session.isReachable { try await Task.sleep(for: .milliseconds(100)) }
         guard session.activationState == .activated, session.isReachable else { throw PhoneProblem.away }
         let message = try WatchMessage.encode(request)
         let silent = request == .refresh ? PhoneProblem.noAnswer : .silent

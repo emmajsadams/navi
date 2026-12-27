@@ -101,7 +101,7 @@ private struct UnsentRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(new.title).foregroundStyle(.primaryText)
-            Text(new.problem == nil ? "Adding…" : "Not added").font(.footnote).foregroundStyle(new.problem == nil ? .secondaryText : .overdue)
+            Text(new.problem == nil ? "Adding…" : new.isUnsure ? "May not have been added" : "Not added").font(.footnote).foregroundStyle(new.problem == nil ? .secondaryText : .overdue)
             if new.problem != nil {
                 HStack {
                     Button("Try again") { Task { await store.retry(new) } }.foregroundStyle(.tint)

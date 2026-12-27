@@ -38,7 +38,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         guard snapshot.isConnected else { center.removeAllPendingNotificationRequests(); center.removeAllDeliveredNotifications(); return }
         let plan = ReminderPlan(tasks: snapshot.tasks, known: [], now: Date())
         // The demo asks only when a test wants reminders, so the question isn't in the way of the others.
-        // Never from the background, where nobody sees the question. Opening the app syncs again.
+        // Never from the background, where nobody sees the question. Opening the app asks.
         let mayAsk = WKApplication.shared().applicationState == .active && (!WatchStore.shared.isDemo || CommandLine.arguments.contains("-reminder"))
         if mayAsk, !plan.upcoming.isEmpty { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
         let wanted = Set(plan.upcoming.map { Self.prefix + $0.id })

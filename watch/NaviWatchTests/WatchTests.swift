@@ -83,6 +83,7 @@ final class WatchTests: XCTestCase {
         await store.add("  Buy stamps ")
         XCTAssertEqual(store.unsent.map(\.title), ["Buy stamps"])
         XCTAssertEqual(store.unsent.first?.problem, PhoneProblem.silent.message)
+        XCTAssertEqual(store.unsent.first?.isUnsure, true)
         XCTAssertNotNil(store.failure)
         await store.retry(store.unsent[0])
         XCTAssertEqual(store.unsent, [])
