@@ -8,14 +8,27 @@ struct Clash {
     /// What is typed here, with the other version of those fields.
     let theirs: TaskDraft
 
-    init?(mine: TaskDraft, before: TaskDraft, new: TaskDraft) {
+    /// Joins what is typed here with a newer version. `mine` keeps every change made here.
+    static func merge(typed: TaskDraft, from old: NaviTask, onto new: NaviTask) -> (mine: TaskDraft, clash: Clash?) {
+        var mine = typed.rebased(from: old, onto: new)
+        // The due date was removed there. A new date or repeat from here still needs both.
+        if new.dueDate == nil, old.dueDate != nil, typed.dueDate != nil, typed.dueDate != old.dueDate || typed.recurrence != old.recurrence {
+            mine.dueDate = typed.dueDate; mine.recurrence = typed.recurrence
+        }
+        return (mine, Clash(mine: mine, before: TaskDraft(old), new: TaskDraft(new)))
+    }
+
+    private init?(mine: TaskDraft, before: TaskDraft, new: TaskDraft) {
         var fields: [String] = [], other: [String] = [], theirs = mine
+        func add(_ name: String, _ value: String?) {
+            let text = value ?? "None"
+            fields.append(name)
+            other.append("\(name.prefix(1).uppercased() + name.dropFirst()): \(text.count > 400 ? text.prefix(400) + "…" : text[...])")
+        }
         func compare<T: Equatable>(_ name: String, _ field: WritableKeyPath<TaskDraft, T>, _ words: (T) -> String?) {
             let value = new[keyPath: field]
             guard mine[keyPath: field] != before[keyPath: field], value != before[keyPath: field], value != mine[keyPath: field] else { return }
-            fields.append(name)
-            let text = words(value) ?? "None"
-            other.append("\(name.prefix(1).uppercased() + name.dropFirst()): \(text.count > 400 ? text.prefix(400) + "…" : text[...])")
+            add(name, words(value))
             theirs[keyPath: field] = value
         }
         compare("title", \.title) { $0 }
@@ -25,12 +38,14 @@ struct Clash {
         compare("reminder", \.remindAt) { $0.map { Day.reminderLabel($0, dueDate: nil, today: Day.string(Date())) } }
         compare("priority", \.priority) { TaskForm.priorities[$0] }
         compare("project", \.project) { $0.isEmpty ? nil : $0 }
-        if mine.dueDate == nil, let repeats = new.recurrence, repeats != before.recurrence { // a repeat needs the due date removed here
-            if !fields.contains("repeats") { fields.append("repeats"); other.append("Repeats: \(repeats.label)") }
-            theirs.dueDate = new.dueDate; theirs.recurrence = repeats
+        // A repeat needs a due date, so if one side removed the date and the other changed either, the two go together.
+        func changed(_ draft: TaskDraft) -> Bool { draft.dueDate != before.dueDate || draft.recurrence != before.recurrence }
+        if before.dueDate != nil, (mine.dueDate == nil) != (new.dueDate == nil), changed(mine), changed(new) {
+            if !fields.contains("due date") { add("due date", new.dueDate.map { Day.label($0) }) }
+            if !fields.contains("repeats"), mine.recurrence != new.recurrence { add("repeats", new.recurrence?.label) }
+            theirs.dueDate = new.dueDate; theirs.recurrence = new.recurrence
         }
         if fields.isEmpty { return nil }
-        if theirs.dueDate == nil { theirs.recurrence = nil }
         self.fields = fields; self.theirs = theirs
         message = "Nothing has been saved. The other version has:\n\n\(other.joined(separator: "\n"))\n\nIf you keep yours, saving again replaces it."
     }
@@ -89,10 +104,10 @@ final class TaskEdit: Identifiable {
             await store.refresh()
             guard let new = store.tasks.first(where: { $0.id == old.id }) else { throw NaviError.rejected("This task was finished or deleted somewhere else, so your changes can't be saved.") }
             guard new.version != old.version else { throw NaviError.unreachable }
-            let mine = draft.rebased(from: old, onto: new)
+            let merged = Clash.merge(typed: draft, from: old, onto: new)
             show(new)
-            draft = mine
-            clash = Clash(mine: mine, before: TaskDraft(old), new: TaskDraft(new))
+            draft = merged.mine
+            clash = merged.clash
             if clash != nil { throw CancellationError() }
             throw NaviError.rejected("This task was also changed somewhere else. Your edits are still here, with the other changes added. Check it, then save again.")
         }

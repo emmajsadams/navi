@@ -194,7 +194,7 @@ final class EditTests: XCTestCase {
         edit.draft.setDue(nil)
         try await api.changeTask("2", ["recurrence": .object(["every": .int(1), "unit": .string("week")])])
         await model.save()
-        XCTAssertEqual(edit.clash?.fields, ["repeats"])
+        XCTAssertEqual(edit.clash?.fields, ["due date", "repeats"])
         edit.useTheirs()
         XCTAssertEqual(edit.draft.recurrence?.label, "Weekly")
         XCTAssertNotNil(edit.draft.dueDate, "a repeat needs a due date")
@@ -204,7 +204,52 @@ final class EditTests: XCTestCase {
         other.draft.setDue(nil)
         try await api.changeTask("1", ["recurrence": .object(["every": .int(1), "unit": .string("month")])])
         await model.save()
-        XCTAssertEqual(other.clash?.fields, ["repeats"])
+        XCTAssertEqual(other.clash?.fields.sorted(), ["due date", "repeats"])
+    }
+
+    func testTheOtherVersionKeepsItsRepeat() async throws {
+        model.select(task: "1") // repeats weekly
+        let edit = try XCTUnwrap(model.task)
+        edit.draft.setDue(nil)
+        try await api.changeTask("1", ["status": .string("done")])
+        await model.save()
+        XCTAssertEqual(edit.clash?.fields, ["due date", "repeats"])
+        edit.useTheirs()
+        XCTAssertEqual(edit.draft.recurrence?.label, "Weekly")
+        XCTAssertFalse(edit.isChanged)
+    }
+
+    /// A repeat needs a due date, so the two can't be joined separately. Tries every mix of both.
+    func testNoMixOfDueDatesAndRepeatsLosesAChange() {
+        let week = Recurrence(every: 1, unit: "week"), month = Recurrence(every: 1, unit: "month")
+        let states: [(due: String?, repeats: Recurrence?)] = [(nil, nil)] + ["2026-12-01", "2026-12-02", "2026-12-03"].flatMap { day in [nil, week, month].map { (day, $0) } }
+        for before in states { for typed in states { for new in states {
+            func task(_ s: (due: String?, repeats: Recurrence?)) -> NaviTask { NaviTask(id: "1", title: "Water the ferns", dueDate: s.due, recurrence: s.repeats) }
+            let (mine, clash) = Clash.merge(typed: TaskDraft(task(typed)), from: task(before), onto: task(new))
+            let about = "\(before) typed \(typed) other \(new)"
+            // Every change made here is in `mine`. Every change made elsewhere is in the other version, or in `mine` if nothing is asked.
+            let theirs = clash?.theirs ?? mine
+            if typed.due != before.due { XCTAssertEqual(mine.dueDate, typed.due, about) }
+            if typed.repeats != before.repeats { XCTAssertEqual(mine.recurrence, typed.repeats, about) }
+            if new.due != before.due { XCTAssertEqual(theirs.dueDate, new.due, about) }
+            if new.repeats != before.repeats { XCTAssertEqual(theirs.recurrence, new.repeats, about) }
+            // Removing the date also clears the repeat, so taking the other version must bring both back, and the other way round.
+            if clash != nil, before.due != nil, typed.due == nil { XCTAssertEqual(theirs.recurrence, new.repeats, about) }
+            if clash != nil, before.due != nil, new.due == nil { XCTAssertEqual(mine.recurrence, typed.repeats, about) }
+            for draft in [mine, theirs] where draft.dueDate == nil { XCTAssertNil(draft.recurrence, about) }
+            if let clash { XCTAssertEqual(Set(clash.fields).count, clash.fields.count, about) }
+        } } }
+    }
+
+    func testAnOldNoteSearchThatFailsSaysNothing() async throws {
+        await store.loadNotes(matching: "lighthouse")
+        await api.slow(search: "lighthouse", fails: true)
+        let old = Task { await store.loadNotes() }
+        try await Task.sleep(for: .milliseconds(30))
+        await store.loadNotes(matching: "sage")
+        await api.slow(search: nil, fails: true)
+        await old.value
+        XCTAssertNil(store.notesProblem)
     }
 
     func testAnOldNoteSearchDoesNotReplaceANewerOne() async throws {
@@ -408,10 +453,13 @@ private actor Elsewhere: NaviAPI {
     private var lose = false
     private var held = false
     private var slowSearch: String?
+    private var slowFails = false
     private var answered: [String: Data] = [:]
 
     func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data {
-        while held || (tool == "find_notes" && slowSearch != nil && arguments["text"] == .string(slowSearch!)) { try await Task.sleep(for: .milliseconds(5)) }
+        let slow = tool == "find_notes" && slowSearch != nil && arguments["text"] == .string(slowSearch!)
+        while held || (slow && slowSearch != nil) { try await Task.sleep(for: .milliseconds(5)) }
+        if slow, slowFails { throw NaviError.unreachable }
         if tool == "update_tasks", case .array(let items)? = arguments["updates"], case .object(let item)? = items.first {
             let now = try await demo.openTasks().first { .string($0.id) == item["id"] }
             guard let now, item["expectedVersion"] == .int(now.version) else { throw NaviError.conflict }
@@ -430,7 +478,7 @@ private actor Elsewhere: NaviAPI {
     /// Makes every reply wait until `release`.
     func hold() { held = true }
     func release() { held = false }
-    func slow(search: String?) { slowSearch = search }
+    func slow(search: String?, fails: Bool = false) { slowSearch = search; slowFails = fails }
     func changeTask(_ id: String, _ fields: [String: JSONValue]) async throws {
         _ = try await demo.call("update_tasks", ["updates": .array([.object(fields.merging(["id": .string(id)]) { $1 })])])
     }

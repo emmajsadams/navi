@@ -117,7 +117,7 @@ final class Store {
             let page = try await api.call("find_notes", arguments, as: NotePage.self)
             guard !Task.isCancelled, started == session, text == noteSearch else { return }
             notes = page.notes; notesTotal = page.total; notesProblem = nil
-        } catch is CancellationError {} catch { if started == session { notesProblem = error.localizedDescription } }
+        } catch is CancellationError {} catch { if started == session, text == noteSearch { notesProblem = error.localizedDescription } }
     }
     func note(_ id: String) async throws -> Note { try await send("get_note", ["id": .string(id)], as: Note.self) }
 
