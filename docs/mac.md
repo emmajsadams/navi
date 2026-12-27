@@ -22,7 +22,7 @@ The Mac must be on your tailnet. On the Mac that runs Navi:
 
 Copy everything it prints and press **Paste** in the app. The token is kept in this Mac's Keychain. Cancel it with `pnpm navi:token revoke mac`.
 
-After you rebuild the app, macOS may ask whether the new copy can use the saved token, because a build signed only for this Mac has no lasting identity.
+After you rebuild the app, macOS may ask whether the new copy can use the saved token, because a build signed only for this Mac has no lasting identity. Choose **Always Allow**. If you refused, Navi can't replace or remove the old token: delete the `com.emmajsadams.navi` item in Keychain Access, then pair again.
 
 ## Reminders
 
@@ -30,14 +30,14 @@ Tasks with a reminder become Mac notifications. While Navi is in the menu bar it
 
 ## Changes made somewhere else
 
-Navi never saves over a newer version. If a task you are editing changed elsewhere, both sets of changes are kept and you save again. If a note did, you choose which version to keep. Unsaved text stays when you open something else or close the window, and quitting asks first.
+Navi never saves over a newer version. If a task you are editing changed elsewhere, both sets of changes are kept and you save again. If you both changed the same part of it, Navi shows you the other version and you choose. If a note changed, you choose which version to keep. Unsaved text stays when you open something else or close the window, and quitting asks first.
 
 ## Keyboard
 
 | | |
 |---|---|
 | New task, new note | ⌘N, ⇧⌘N |
-| Save | ⌘S |
+| Save, close the window | ⌘S, ⌘W |
 | Today, Tasks, Notes | ⌘1, ⌘2, ⌘3 |
 | Find, sync | ⌘F, ⌘R |
 | Mark as done, move to tomorrow | ⌘K, ⌘T |

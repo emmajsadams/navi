@@ -13,7 +13,7 @@ struct QuickAddView: View {
         VStack(alignment: .leading, spacing: 12) {
             if store.isConnected {
                 PanelBox {
-                    TextField("What needs doing?", text: $edit.draft.title).textFieldStyle(.plain).font(.title3).focused($focused).onSubmit(add).padding(12).accessibilityIdentifier("quick-title")
+                    TextField("What needs doing?", text: $edit.draft.title).textFieldStyle(.plain).font(.title3).focused($focused).onSubmit(add).disabled(edit.saving).padding(12).accessibilityIdentifier("quick-title")
                 }
                 HStack {
                     Picker("Due", selection: Binding { day(edit.draft.dueDate) } set: { edit.draft.dueDate = $0 }) {

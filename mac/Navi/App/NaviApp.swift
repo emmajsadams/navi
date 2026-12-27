@@ -17,6 +17,7 @@ struct NaviApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var timer: Timer?
+    private var awake: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Notifications.shared.start()
@@ -24,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if store.isDemo, let i = CommandLine.arguments.firstIndex(of: "-appearance"), CommandLine.arguments.count > i + 1 {
             NSApp.appearance = NSAppearance(named: CommandLine.arguments[i + 1] == "dark" ? .darkAqua : .aqua)
         }
+        // Without this, macOS may slow the timer down while no window is open. The Mac itself can still sleep.
+        awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Keeping reminders up to date")
         // Navi stays in the menu bar with its window closed, so it can keep reminders up to date.
         timer = Timer.scheduledTimer(withTimeInterval: 5 * 60, repeats: true) { _ in Task { @MainActor in await store.refresh() } }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in Task { @MainActor in await store.refresh() } }
@@ -59,6 +62,7 @@ private struct MenuBarLabel: View {
                 NSApp.activate()
                 model.showOpened()
             }
+            .onChange(of: model.windowRequests) { openWindow(id: "main") }
             .onChange(of: model.store.tasks) { model.tasksChanged(); model.showOpened() }
             .onChange(of: model.newTask == nil && model.newNote == nil) { model.showOpened() }
             .onChange(of: model.store.notes) { Task { await model.notesChanged() } }
@@ -75,7 +79,7 @@ struct NaviCommands: Commands {
             Button("New Task") { show(); model.startTask() }.keyboardShortcut("n").disabled(!connected || adding)
             Button("New Note") { show(); model.startNote() }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!connected || adding)
         }
-        CommandGroup(replacing: .saveItem) {
+        CommandGroup(before: .saveItem) { // keeps Close
             Button("Save") { Task { await model.save() } }.keyboardShortcut("s").disabled(!model.canSave)
         }
         CommandGroup(after: .textEditing) {

@@ -128,7 +128,133 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(store.tasks.filter { $0.title == "Buy stamps" }.count, 1)
     }
 
+    func testBothSidesChangingTheSameFieldShowsTheOther() async throws {
+        model.select(task: "2")
+        let edit = try XCTUnwrap(model.task)
+        edit.draft.description = "Mine"
+        edit.draft.priority = 3
+        try await api.changeTask("2", ["description": .string("Theirs")])
+        let first = await edit.save(to: store)
+        XCTAssertNil(first)
+        XCTAssertEqual(edit.clash?.fields, ["details"])
+        XCTAssertEqual(edit.clash?.message.contains("Theirs"), true, "the person can read what they would replace")
+        XCTAssertEqual(edit.draft.description, "Mine")
+        XCTAssertEqual(listed("2")?.description, "Theirs", "nothing is replaced yet")
+
+        edit.useTheirs()
+        XCTAssertEqual(edit.draft.description, "Theirs")
+        XCTAssertEqual(edit.draft.priority, 3, "the edit that didn't clash stays")
+        XCTAssertNil(edit.clash)
+    }
+
+    func testMarkingDoneWaitsForASaveThatIsRunning() async throws {
+        model.select(task: "2")
+        let edit = try XCTUnwrap(model.task)
+        edit.draft.title = "Send the invoice today"
+        await api.hold()
+        let saving = Task { await edit.save(to: store) }
+        while !edit.saving { await Task.yield() }
+        let task = try XCTUnwrap(listed("2"))
+        let done = Task { await model.complete(task) }
+        try await Task.sleep(for: .milliseconds(50))
+        await api.release()
+        _ = await saving.value; await done.value
+        XCTAssertNil(listed("2"))
+    }
+
+    // MARK: Adding
+
+    func testQuickAddKeepsWhatIsTypedDuringASave() async throws {
+        model.quickAdd.draft.title = "Buy milk"
+        await api.hold()
+        let saving = Task { await model.saveQuickAdd() }
+        while !model.quickAdd.saving { await Task.yield() }
+        model.quickAdd.draft.title = "Call plumber"
+        await api.release()
+        let added = await saving.value
+        XCTAssertEqual(added, "Buy milk")
+        XCTAssertEqual(model.quickAdd.draft.title, "Call plumber")
+        let next = await model.saveQuickAdd()
+        XCTAssertEqual(next, "Call plumber")
+        XCTAssertEqual(store.tasks.filter { ["Buy milk", "Call plumber"].contains($0.title) }.count, 2)
+    }
+
+    func testQuickAddNeverRenamesAnEarlierTask() async throws {
+        model.quickAdd.draft.title = "Buy milk"
+        await api.loseNextReply()
+        let lost = await model.saveQuickAdd()
+        XCTAssertNil(lost)
+        model.quickAdd.draft.title = "Call plumber"
+        let added = await model.saveQuickAdd()
+        XCTAssertEqual(added, "Call plumber")
+        await store.refresh()
+        XCTAssertEqual(store.tasks.filter { ["Buy milk", "Call plumber"].contains($0.title) }.count, 2)
+    }
+
+    func testQuickAddTriedAgainAddsOnce() async throws {
+        model.quickAdd.draft.title = "Buy milk"
+        await api.loseNextReply()
+        _ = await model.saveQuickAdd()
+        _ = await model.saveQuickAdd()
+        await store.refresh()
+        XCTAssertEqual(store.tasks.filter { $0.title == "Buy milk" }.count, 1)
+    }
+
+    func testAnEarlierSaveLeavesANewerSheetOpen() async throws {
+        model.startTask()
+        model.newTask?.draft.title = "First"
+        await api.hold()
+        let saving = Task { await model.saveNewTask() }
+        while model.newTask?.saving != true { await Task.yield() }
+        model.newTask = nil
+        model.startTask()
+        model.newTask?.draft.title = "Second"
+        await api.release()
+        await saving.value
+        XCTAssertEqual(model.newTask?.draft.title, "Second")
+    }
+
+    func testAnEarlierSaveLeavesANewerNoteOpen() async throws {
+        model.startNote()
+        model.newNote?.title = "First"
+        await api.hold()
+        let saving = Task { await model.saveNewNote() }
+        while model.newNote?.saving != true { await Task.yield() }
+        model.newNote = nil
+        model.startNote()
+        model.newNote?.title = "Second"
+        await api.release()
+        await saving.value
+        XCTAssertEqual(model.newNote?.title, "Second")
+    }
+
+    // MARK: The window
+
+    func testGoingBackToUnsavedTextOpensTheWindow() {
+        model.select(task: "2")
+        model.task?.draft.title = "Send the invoice today"
+        let before = model.windowRequests
+        model.showUnsaved()
+        XCTAssertGreaterThan(model.windowRequests, before)
+    }
+
+    func testTheWindowCanBeClosedFromTheKeyboard() throws {
+        func all(_ menu: NSMenu) -> [NSMenuItem] { menu.items.flatMap { [$0] + ($0.submenu.map(all) ?? []) } }
+        let items = all(try XCTUnwrap(NSApp.mainMenu))
+        XCTAssertTrue(items.contains { $0.keyEquivalent == "w" && $0.keyEquivalentModifierMask == .command }, "\(items.map(\.title))")
+    }
+
     // MARK: Notes
+
+    func testSavingANoteKeepsTheSearch() async throws {
+        await store.loadNotes(matching: "lighthouse")
+        XCTAssertEqual(store.notes.map(\.id), ["n1"])
+        let edit = NoteEdit(id: "n1")
+        await edit.load(from: store)
+        edit.text += " More."
+        _ = await edit.save(to: store)
+        XCTAssertEqual(store.notes.map(\.id), ["n1"])
+    }
 
     func testANoteChangedElsewhereAsksFirst() async throws {
         let edit = NoteEdit(id: "n2")
@@ -208,9 +334,11 @@ final class EditTests: XCTestCase {
 private actor Elsewhere: NaviAPI {
     private let demo = DemoAPI()
     private var lose = false
+    private var held = false
     private var answered: [String: Data] = [:]
 
     func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data {
+        while held { try await Task.sleep(for: .milliseconds(5)) }
         if tool == "update_tasks", case .array(let items)? = arguments["updates"], case .object(let item)? = items.first {
             let now = try await demo.openTasks().first { .string($0.id) == item["id"] }
             guard let now, item["expectedVersion"] == .int(now.version) else { throw NaviError.conflict }
@@ -226,6 +354,9 @@ private actor Elsewhere: NaviAPI {
         return answer
     }
     func loseNextReply() { lose = true }
+    /// Makes every reply wait until `release`.
+    func hold() { held = true }
+    func release() { held = false }
     func changeTask(_ id: String, _ fields: [String: JSONValue]) async throws {
         _ = try await demo.call("update_tasks", ["updates": .array([.object(fields.merging(["id": .string(id)]) { $1 })])])
     }

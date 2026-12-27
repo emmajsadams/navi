@@ -21,7 +21,7 @@ struct TaskList: View {
                                 if group.tasks.isEmpty { Text(empty).foregroundStyle(Color.inkQuiet).padding(14) }
                                 ForEach(Array(group.tasks.enumerated()), id: \.element.id) { n, task in
                                     if n > 0 { Hairline().padding(.leading, 42) }
-                                    TaskRow(task: task, showsDue: group.showsDue).id(task.id)
+                                    TaskRow(task: task, showsDue: group.showsDue, listFocused: focused).id(task.id)
                                 }
                             }
                             if group.title.hasPrefix("Overdue"), overdue.count > 5 {
@@ -93,6 +93,7 @@ private struct TaskRow: View {
     @Environment(Store.self) private var store
     let task: NaviTask
     let showsDue: Bool
+    let listFocused: Bool
     @State private var working = false
 
     var body: some View {
@@ -114,6 +115,7 @@ private struct TaskRow: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
         .background(selected ? Color.selected : .clear)
+        .modifier(KeyboardHere(on: selected && listFocused))
         .contextMenu {
             Button("Mark as Done") { run { await model.complete(task) } }
             Button("Move to Tomorrow") { run { await model.reschedule(task, to: Day.add(1, to: today)) } }
@@ -188,6 +190,10 @@ struct TaskDetail: View {
             }
         }
         .modifier(FailureAlert(text: $edit.problem))
+        .alert("This task was also changed somewhere else", isPresented: Binding { edit.clash != nil } set: { _ in }, presenting: edit.clash) { _ in
+            Button("Use the other version") { edit.useTheirs() }
+            Button("Keep mine", role: .cancel) { edit.clash = nil }
+        } message: { Text($0.message) }
     }
 }
 
@@ -202,7 +208,7 @@ struct NewTaskSheet: View {
             TaskForm(edit: edit)
             HStack {
                 Spacer()
-                Button("Cancel") { if edit.isChanged { confirmDiscard = true } else { model.newTask = nil } }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { if edit.isChanged { confirmDiscard = true } else { model.newTask = nil } }.keyboardShortcut(.cancelAction).disabled(edit.saving)
                 if edit.saving { ProgressView().controlSize(.small) }
                 Button("Save") { Task { await model.saveNewTask() } }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(!edit.canSave)
             }

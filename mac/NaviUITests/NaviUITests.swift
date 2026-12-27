@@ -118,6 +118,36 @@ final class NaviUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "")
     }
 
+    @MainActor func testArrowKeysMoveThroughTheColumns() {
+        start()
+        app.buttons["place-Today"].click()
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(app.buttons["task-6"].waitForExistence(timeout: 5), "moved to All tasks, which shows the task with no due date")
+        app.typeKey(.upArrow, modifierFlags: [])
+        XCTAssertTrue(app.buttons["task-6"].waitForNonExistence(timeout: 5))
+        app.buttons["task-2"].click()
+        XCTAssertTrue(app.buttons["task-2"].isSelected)
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(app.buttons["task-1"].isSelected)
+    }
+
+    @MainActor func testNaviKeepsRunningWithoutItsWindow() {
+        start()
+        app.buttons["task-2"].click()
+        let field = title(in: app.windows.firstMatch)
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click(); field.typeText("X")
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["task-2"].waitForNonExistence(timeout: 5))
+        app.menuBars.statusItems.firstMatch.click()
+        XCTAssertTrue(app.textFields["quick-title"].waitForExistence(timeout: 5))
+        app.buttons["Quit"].firstMatch.click()
+        let back = app.buttons["Go Back"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.click()
+        XCTAssertTrue(app.staticTexts["Not saved"].firstMatch.waitForExistence(timeout: 5), "the window came back with the unsaved text")
+    }
+
     @MainActor func testScreenshotsInLightAndDark() {
         for look in ["light", "dark"] {
             start("-appearance", look)

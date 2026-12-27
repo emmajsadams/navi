@@ -1,6 +1,37 @@
 import Foundation
 import Observation
 
+/// The fields that were changed both here and somewhere else, for the person to choose between.
+struct Clash {
+    let fields: [String]
+    let message: String
+    /// What is typed here, with the other version of those fields.
+    let theirs: TaskDraft
+
+    init?(mine: TaskDraft, before: TaskDraft, new: TaskDraft) {
+        var fields: [String] = [], other: [String] = [], theirs = mine
+        func compare<T: Equatable>(_ name: String, _ field: WritableKeyPath<TaskDraft, T>, _ words: (T) -> String?) {
+            let value = new[keyPath: field]
+            guard mine[keyPath: field] != before[keyPath: field], value != before[keyPath: field], value != mine[keyPath: field] else { return }
+            fields.append(name)
+            let text = words(value) ?? "None"
+            other.append("\(name.prefix(1).uppercased() + name.dropFirst()): \(text.count > 400 ? text.prefix(400) + "…" : text[...])")
+            theirs[keyPath: field] = value
+        }
+        compare("title", \.title) { $0 }
+        compare("details", \.description) { $0.isEmpty ? nil : $0 }
+        compare("due date", \.dueDate) { $0.map { Day.label($0) } }
+        compare("repeats", \.recurrence) { $0?.label }
+        compare("reminder", \.remindAt) { $0.map { Day.reminderLabel($0, dueDate: nil, today: Day.string(Date())) } }
+        compare("priority", \.priority) { TaskForm.priorities[$0] }
+        compare("project", \.project) { $0.isEmpty ? nil : $0 }
+        if fields.isEmpty { return nil }
+        if theirs.dueDate == nil { theirs.recurrence = nil }
+        self.fields = fields; self.theirs = theirs
+        message = "Nothing has been saved. The other version has:\n\n\(other.joined(separator: "\n"))\n\nIf you keep yours, saving again replaces it."
+    }
+}
+
 /// A task being added or edited. It lives outside the views, so moving to another task or closing the window loses nothing.
 @MainActor @Observable
 final class TaskEdit: Identifiable {
@@ -10,9 +41,11 @@ final class TaskEdit: Identifiable {
     private(set) var original: TaskDraft
     private(set) var saving = false
     var problem: String?
+    /// Set when the same field was changed here and somewhere else.
+    var clash: Clash?
     // Kept across retries, so trying again never adds the task twice.
     private var requestId = UUID().uuidString
-    private var tried = false
+    private(set) var triedTitle: String?
 
     init(_ task: NaviTask) { self.task = task; draft = TaskDraft(task); original = TaskDraft(task) }
     init(new draft: TaskDraft) { self.draft = draft; self.original = draft }
@@ -20,7 +53,8 @@ final class TaskEdit: Identifiable {
     var isChanged: Bool { draft != original }
     var canSave: Bool { !saving && isChanged && !draft.trimmedTitle.isEmpty }
 
-    func revert() { draft = original; problem = nil }
+    func revert() { draft = original; problem = nil; clash = nil }
+    func useTheirs() { if let clash { draft = clash.theirs; self.clash = nil } }
 
     /// Takes the newest version, unless there is something typed here that it would replace.
     func adopt(_ new: NaviTask) {
@@ -34,12 +68,12 @@ final class TaskEdit: Identifiable {
         guard canSave else { return nil }
         saving = true
         defer { saving = false }
-        problem = nil
+        problem = nil; clash = nil
         var id = task?.id
         let saved = await store.attempt(report: { self.problem = $0 }) {
             if let task { try await saveEdit(of: task, to: store) } else {
-                let retry = tried
-                tried = true
+                let retry = triedTitle != nil
+                triedTitle = draft.trimmedTitle
                 id = try await store.create(draft, requestId: requestId, isRetry: retry)
             }
         }
@@ -53,6 +87,8 @@ final class TaskEdit: Identifiable {
             let mine = draft.rebased(from: old, onto: new)
             show(new)
             draft = mine
+            clash = Clash(mine: mine, before: TaskDraft(old), new: TaskDraft(new))
+            if clash != nil { throw CancellationError() }
             throw NaviError.rejected("This task was also changed somewhere else. Your edits are still here, with the other changes added. Check it, then save again.")
         }
         if let new = store.tasks.first(where: { $0.id == old.id }) { show(new) }

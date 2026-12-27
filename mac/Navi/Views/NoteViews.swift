@@ -45,7 +45,7 @@ struct NoteList: View {
                 if let folder = note.folder { Label(folder, systemImage: "folder").font(.caption).foregroundStyle(Color.inkQuiet) }
             }
             .multilineTextAlignment(.leading).padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? Color.selected : .clear).contentShape(.rect)
+            .background(selected ? Color.selected : .clear).modifier(KeyboardHere(on: selected && focused)).contentShape(.rect)
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier("note-\(note.id)")
     }
     private func move(_ step: Int, in shown: [String], _ scroll: ScrollViewProxy) -> KeyPress.Result {
@@ -115,7 +115,7 @@ struct NewNoteSheet: View {
             Hairline()
             HStack {
                 Spacer()
-                Button("Cancel") { if edit.isChanged { confirmDiscard = true } else { model.newNote = nil } }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { if edit.isChanged { confirmDiscard = true } else { model.newNote = nil } }.keyboardShortcut(.cancelAction).disabled(edit.saving)
                 if edit.saving { ProgressView().controlSize(.small) }
                 Button("Save") { Task { await model.saveNewNote() } }.buttonStyle(MainButton()).disabled(!edit.canSave)
             }.padding(14).background(Color.panel)

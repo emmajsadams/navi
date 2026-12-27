@@ -29,6 +29,7 @@ final class Store {
     let isDemo: Bool
     private var api: NaviAPI?
     private var writes = 0
+    private var noteSearch = ""
     private var session = 0 // changes on connect and disconnect, so replies from an old connection are ignored
     private var refreshing: Task<Void, Error>?
 
@@ -59,7 +60,11 @@ final class Store {
     }
     func disconnect() {
         // Sample data must not remove the real connection of a Navi on the same device.
-        if !isDemo { Keychain.clear(); Cache.clear(); Notifications.shared.clear() }
+        if !isDemo {
+            if !Keychain.clear() { failure = Keychain.stuck }
+            Cache.clear(); Notifications.shared.clear()
+        }
+        noteSearch = ""
         writes += 1; session += 1
         connection = nil; api = nil; tasks = []; notes = []; notesTotal = 0; lastSync = nil; syncProblem = nil; notesProblem = nil; undo = nil; openedTask = nil; reminderCount = 0
     }
@@ -100,8 +105,11 @@ final class Store {
         reminderCount = await Notifications.shared.sync(tasks)
     }
 
-    func loadNotes(matching text: String = "") async {
+    /// Leave out `matching` to load the same search again.
+    func loadNotes(matching search: String? = nil) async {
         guard let api else { return }
+        if let search { noteSearch = search }
+        let text = noteSearch
         let started = session
         var arguments: [String: JSONValue] = ["limit": .int(100)]
         if !text.isEmpty { arguments["text"] = .string(text) }

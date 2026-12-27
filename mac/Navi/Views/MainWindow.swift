@@ -47,7 +47,7 @@ struct MainWindow: View {
         .modifier(FailureAlert(text: Binding { model.newTask == nil && model.newNote == nil ? store.failure : nil } set: { store.failure = $0 }))
         .confirmationDialog("Move “\(model.trashing?.title ?? "")” to the trash?", isPresented: Binding { model.trashing != nil } set: { if !$0 { model.trashing = nil } }, presenting: model.trashing) { task in
             Button("Move to Trash", role: .destructive) { Task { await model.trash(task) } }
-        } message: { _ in Text("Navi keeps it in the trash. This app can't restore it yet, but any AI connected to Navi can.") }
+        } message: { task in Text((model.tasks[task.id]?.isChanged == true ? "Your unsaved changes to it will be lost. " : "") + "Navi keeps it in the trash. This app can't restore it yet, but any AI connected to Navi can.") }
     }
 }
 
@@ -100,7 +100,7 @@ private struct Sidebar: View {
                         if row.count > 0 { Text("\(row.count)").font(.caption).monospacedDigit().foregroundStyle(Color.inkQuiet) }
                     }
                     .padding(.horizontal, 8).frame(height: 30)
-                    .background(selected ? Color.selected : .clear, in: .rect(cornerRadius: 7)).contentShape(.rect)
+                    .background(selected ? Color.selected : .clear, in: .rect(cornerRadius: 7)).modifier(KeyboardHere(on: selected && focused)).contentShape(.rect)
                 }
                 .buttonStyle(.plain).id(row.place)
                 .accessibilityLabel(row.count > 0 ? "\(row.title), \(row.count)" : row.title).accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier("place-\(row.title)")

@@ -46,7 +46,7 @@ struct SettingsView: View {
         .task { await check() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await check(); await store.syncReminders() } }
         .confirmationDialog("Disconnect this Mac?", isPresented: $confirmDisconnect) {
-            Button("Disconnect", role: .destructive) { AppModel.shared.disconnect() }
+            Button("Disconnect", role: .destructive) { AppModel.shared.disconnect(); problem = store.failure; store.failure = nil }
         } message: { Text("This removes the saved tasks, reminders and access token from this Mac, and anything typed but not saved. Your data in Navi stays. To cancel the token itself, run pnpm navi:token revoke on the Mac that runs Navi.") }
         .modifier(FailureAlert(text: $problem))
     }

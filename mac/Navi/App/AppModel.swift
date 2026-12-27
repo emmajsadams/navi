@@ -23,6 +23,9 @@ final class AppModel {
     var trashing: NaviTask?
     @ObservationIgnored weak var undoManager: UndoManager?
 
+    /// Goes up when something in the window should be seen, in case the window is closed.
+    private(set) var windowRequests = 0
+
     init(store: Store) { self.store = store }
 
     var task: TaskEdit? { taskId.flatMap { tasks[$0] } }
@@ -80,7 +83,12 @@ final class AppModel {
         tasksChanged()
     }
     private func saved(_ task: NaviTask) async -> NaviTask? {
-        if let edit = tasks[task.id], edit.isChanged, await edit.save(to: store) == nil { select(task: task.id); return nil }
+        if let edit = tasks[task.id] {
+            if edit.saving {
+                while edit.saving { try? await Task.sleep(for: .milliseconds(20)) }
+                if edit.isChanged { select(task: task.id); return nil } // that save failed, and says why
+            } else if edit.isChanged, await edit.save(to: store) == nil { select(task: task.id); return nil }
+        }
         return store.tasks.first { $0.id == task.id } ?? task
     }
 
@@ -98,23 +106,33 @@ final class AppModel {
         newNote = NoteEdit()
     }
     func saveNewTask() async {
-        guard let edit = newTask, let id = await edit.save(to: store) else { return }
+        guard let edit = newTask, let id = await edit.save(to: store), newTask === edit else { return }
         newTask = nil
         if place == .notes { place = .all }
         select(task: id)
     }
     func saveNewNote() async {
-        guard let edit = newNote, let id = await edit.save(to: store) else { return }
+        guard let edit = newNote, let id = await edit.save(to: store), newNote === edit else { return }
         newNote = nil
+        search = ""
         place = .notes
         select(note: id)
     }
     /// Returns the title that was added, or nil if it wasn't; the text then stays in the box.
     func saveQuickAdd() async -> String? {
-        let edit = quickAdd
-        guard await edit.save(to: store) != nil else { return nil }
-        quickAdd = TaskEdit(new: TaskDraft(dueDate: edit.draft.dueDate == nil ? nil : Day.string(Date())))
-        return edit.draft.trimmedTitle
+        // After a failed try, another title is another task. Trying the first one again could rename it if it did get through.
+        if let tried = quickAdd.triedTitle, tried != quickAdd.draft.trimmedTitle, !quickAdd.saving { quickAdd = Self.quickAdd(quickAdd.draft) }
+        let edit = quickAdd, sent = edit.draft
+        guard await edit.save(to: store) != nil, quickAdd === edit else { return nil }
+        var next = TaskDraft(dueDate: sent.dueDate == nil ? nil : Day.string(Date()))
+        if edit.draft.title != sent.title { next = edit.draft }
+        quickAdd = Self.quickAdd(next)
+        return sent.trimmedTitle
+    }
+    private static func quickAdd(_ draft: TaskDraft) -> TaskEdit {
+        let edit = TaskEdit(new: TaskDraft())
+        edit.draft = draft
+        return edit
     }
     /// Saves whatever is being edited in the window.
     func save() async {
@@ -144,12 +162,12 @@ final class AppModel {
     }
     /// Opens something with unsaved text. Text in the menu bar's box is reached from the menu bar.
     func showUnsaved() {
-        if newTask != nil || newNote != nil { return }
+        if newTask != nil || newNote != nil { windowRequests += 1; return }
         search = ""
         if let id = tasks.first(where: { $0.value.isChanged })?.key {
             if place == .notes || place == nil { place = .all }
-            select(task: id)
-        } else if let id = notes.first(where: { $0.value.isChanged })?.key { place = .notes; select(note: id) }
+            select(task: id); windowRequests += 1
+        } else if let id = notes.first(where: { $0.value.isChanged })?.key { place = .notes; select(note: id); windowRequests += 1 }
     }
 
     /// Opens the task whose notification was clicked. Waits for a sync if the task isn't here yet.
