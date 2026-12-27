@@ -165,7 +165,6 @@ export async function setup() {
   const url = await ensureBackend();
   if (!existsSync(keyFile)) {
     const { pem, jwks } = await newKey();
-    await admin("env", "set", "CLERK_JWT_ISSUER_DOMAIN", "none");
     await setKey(pem, jwks);
     writeFileSync(keyFile, pem, { mode: 0o600 }); // last, so a failed setup can be rerun
   }

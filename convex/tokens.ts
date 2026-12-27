@@ -1,9 +1,11 @@
-import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
+import { adminEmail } from "../lib/account";
+import type { Doc } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 
 // Internal: reachable only from Navi's own server code and the deployment owner's CLI.
 export const create = internalMutation({
-  args: { hash: v.string(), subject: v.string(), name: v.string(), timeZone: v.string() },
+  args: { hash: v.string(), subject: v.string(), name: v.string(), timeZone: v.string(), readOnly: v.optional(v.boolean()), expiresAt: v.optional(v.number()) },
   handler: async (ctx, args) => {
     if (!/^[0-9a-f]{64}$/.test(args.hash)) throw new Error("hash must be SHA-256 hex; never send the token itself");
     new Intl.DateTimeFormat("en-US", { timeZone: args.timeZone }); // throws on an unknown zone
@@ -11,17 +13,77 @@ export const create = internalMutation({
     return null;
   },
 });
+/** About 960 requests a minute for one token, counted in 16 parts. Far above normal use. It slows a runaway client but does not stop one: at this rate the month's allowance lasts hours, and refused requests count too. */
+const SHARDS = 16, PER_SHARD = 60;
+async function withinLimit(ctx: MutationCtx, token: string) {
+  const minute = Math.floor(Date.now() / 60_000), shard = Math.floor(Math.random() * SHARDS);
+  const count = await ctx.db.query("tokenUse").withIndex("by_token", (q) => q.eq("token", token).eq("shard", shard)).unique();
+  const used = count?.minute === minute ? count.used : 0;
+  if (used >= PER_SHARD) return false;
+  if (count) await ctx.db.patch(count._id, { minute, used: used + 1 });
+  else await ctx.db.insert("tokenUse", { token, shard, minute, used: 1 });
+  return true;
+}
 export const authenticate = internalMutation({
   args: { hash: v.string() },
   handler: async (ctx, { hash }) => {
     const token = await ctx.db.query("accessTokens").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
     if (!token || token.revokedAt !== undefined) return null;
-    if (Date.now() - (token.lastUsedAt ?? 0) > 3600_000) await ctx.db.patch(token._id, { lastUsedAt: Date.now() });
-    return { subject: token.subject, name: token.name, timeZone: token.timeZone };
+    const now = Date.now();
+    if (token.expiresAt !== undefined && token.expiresAt <= now) return null;
+    if (token.account !== undefined && token.account !== adminEmail()) {
+      if (adminEmail()) await ctx.db.patch(token._id, { revokedAt: now }); // or it would work again if the setting were changed back
+      return null;
+    }
+    if (!(await withinLimit(ctx, token._id))) return "busy" as const;
+    if (now - (token.lastUsedAt ?? 0) > 3600_000) await ctx.db.patch(token._id, { lastUsedAt: now });
+    return { subject: token.subject, name: token.name, timeZone: token.timeZone, readOnly: token.readOnly ?? false };
   },
 });
+const SESSION_DAYS = 90;
+/** Forgets an account that is no longer the admin's: its connectors stop, and so do the browsers it signed in. */
+async function forget(ctx: MutationCtx, account: Doc<"accounts">) {
+  await ctx.db.delete(account._id);
+  for (const t of await ctx.db.query("accessTokens").collect()) if (t.account === account.email && t.revokedAt === undefined) await ctx.db.patch(t._id, { revokedAt: Date.now() });
+}
+/** The admin signed in with their account, which http.ts has checked. Gives that browser its own token. Only the account that did this last counts as the admin. */
+export const signedIn = internalMutation({
+  args: { hash: v.string(), issuer: v.string(), subject: v.string(), email: v.string(), timeZone: v.string() },
+  handler: async (ctx, { hash, timeZone, ...person }) => {
+    if (person.email !== adminEmail()) throw new Error("Not the admin");
+    let known: Doc<"accounts"> | undefined;
+    for (const account of await ctx.db.query("accounts").collect()) {
+      if (account.issuer === person.issuer && account.subject === person.subject && account.email === person.email) known = account;
+      else await forget(ctx, account);
+    }
+    if (known) await ctx.db.patch(known._id, { timeZone, signedInAt: Date.now() });
+    else await ctx.db.insert("accounts", { ...person, timeZone, signedInAt: Date.now() });
+    const expiresAt = Date.now() + SESSION_DAYS * 86_400_000;
+    await ctx.db.insert("accessTokens", { hash, subject: "me", name: "web", timeZone, expiresAt, account: person.email });
+    return expiresAt;
+  },
+});
+/** The account service vouched for someone who is not the admin. If they were before, their email has changed since. */
+export const refused = internalMutation({ args: { issuer: v.string(), subject: v.string() }, handler: async (ctx, { issuer, subject }) => {
+  const account = await ctx.db.query("accounts").withIndex("by_subject", (q) => q.eq("issuer", issuer).eq("subject", subject)).unique();
+  if (account) await forget(ctx, account);
+  return null;
+}});
+/** Ends a session made by signing in with an account. A token made for a device can be used elsewhere, so it is left alone. */
+export const signOut = internalMutation({ args: { hash: v.string() }, handler: async (ctx, { hash }) => {
+  const token = await ctx.db.query("accessTokens").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
+  if (token && token.account !== undefined && token.revokedAt === undefined) await ctx.db.patch(token._id, { revokedAt: Date.now() });
+  return null;
+}});
+/** Whether a connector's account is the admin, as last seen when they signed in. */
+export const connector = internalMutation({ args: { issuer: v.string(), subject: v.string() }, handler: async (ctx, { issuer, subject }) => {
+  const account = await ctx.db.query("accounts").withIndex("by_subject", (q) => q.eq("issuer", issuer).eq("subject", subject)).unique();
+  if (!account) return null;
+  if (account.email !== adminEmail()) { if (adminEmail()) await forget(ctx, account); return null; }
+  return (await withinLimit(ctx, `${issuer}|${subject}`)) ? { subject: "me", timeZone: account.timeZone, readOnly: false } : ("busy" as const);
+}});
 export const list = internalQuery({ args: {}, handler: async (ctx) =>
-  (await ctx.db.query("accessTokens").collect()).map((t) => ({ name: t.name, subject: t.subject, timeZone: t.timeZone, created: new Date(t._creationTime).toISOString(), lastUsed: t.lastUsedAt ? new Date(t.lastUsedAt).toISOString() : null, revoked: t.revokedAt !== undefined })) });
+  (await ctx.db.query("accessTokens").collect()).map((t) => ({ name: t.name, subject: t.subject, timeZone: t.timeZone, access: t.readOnly ? "read" : "full", expires: t.expiresAt ? new Date(t.expiresAt).toISOString() : null, created: new Date(t._creationTime).toISOString(), lastUsed: t.lastUsedAt ? new Date(t.lastUsedAt).toISOString() : null, revoked: t.revokedAt !== undefined })) });
 export const revoke = internalMutation({ args: { name: v.string() }, handler: async (ctx, { name }) => {
   const live = (await ctx.db.query("accessTokens").collect()).filter((t) => t.name === name && t.revokedAt === undefined);
   for (const t of live) await ctx.db.patch(t._id, { revokedAt: Date.now() });

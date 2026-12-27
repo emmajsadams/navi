@@ -30,7 +30,7 @@ Not yet: sharing with other people, and databases. Events are Navi's own; it doe
 
 Everything is on this machine, in the ignored `.convex/` folder. **Deleting that folder deletes your data.** The backend listens on 127.0.0.1 only. The MCP server signs short-lived tokens with `.navi/signing-key.pem`, and Convex checks ownership on every call. Anyone who can read your files can read your data.
 
-Each deployment has its own signing key (`NAVI_JWKS`, `NAVI_SIGNING_KEY`). `CLERK_JWT_ISSUER_DOMAIN=none` means browser sign-in is off.
+Each deployment has its own signing key (`NAVI_JWKS`, `NAVI_SIGNING_KEY`).
 
 ## Run it as a service (macOS)
 
@@ -46,9 +46,9 @@ Backups go to `~/Library/Application Support/Navi/backups`, and the newest 30 ar
     pnpm navi:token list
     pnpm navi:token revoke laptop
 
-Each device gets its own token, only its hash is stored, and the name shows up in the change history. Every token has full access to your data. A reminder (`remindAt`) is stored by Navi and shown by the [iPhone app](ios.md); without that app paired, nothing goes off.
+Each device gets its own token, only its hash is stored, and the name shows up in the change history. A token has full access to your data unless you add `--read-only`, and works until revoked unless you add `--days 30`. A reminder (`remindAt`) is stored by Navi and shown by the [iPhone app](ios.md); without that app paired, nothing goes off.
 
-The Claude and ChatGPT phone apps cannot connect: their connectors run on servers outside your tailnet.
+The Claude and ChatGPT phone apps cannot connect: their connectors run on servers outside your tailnet. A [hosted version](hosting.md) is being built, where they [sign in with an account](authentication-setup.md).
 
 To stop sharing: `tailscale serve --https=8447 off`.
 
