@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Navi
 
@@ -145,6 +146,77 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(edit.draft.description, "Theirs")
         XCTAssertEqual(edit.draft.priority, 3, "the edit that didn't clash stays")
         XCTAssertNil(edit.clash)
+    }
+
+    /// Leaves task 2 with its details changed here and somewhere else, and another task on screen.
+    private func clash() async throws -> TaskEdit {
+        model.select(task: "2")
+        let edit = try XCTUnwrap(model.task)
+        edit.draft.description = "Mine"
+        try await api.changeTask("2", ["description": .string("Theirs")])
+        await model.save()
+        model.select(task: "4")
+        XCTAssertNotNil(edit.clash)
+        return edit
+    }
+
+    func testNothingIsSavedUntilTheClashIsAnswered() async throws {
+        let edit = try await clash()
+        let task = try XCTUnwrap(listed("2"))
+        await model.reschedule(task, to: Day.add(1, to: Day.string(Date())))
+        XCTAssertEqual(listed("2")?.description, "Theirs")
+        XCTAssertEqual(listed("2")?.dueDate, task.dueDate)
+        XCTAssertTrue(model.task === edit, "the task opens, to ask")
+        await model.complete(task)
+        await model.save()
+        XCTAssertEqual(listed("2")?.description, "Theirs")
+        XCTAssertNotNil(edit.clash)
+
+        edit.clash = nil // Keep mine
+        await model.save()
+        XCTAssertEqual(listed("2")?.description, "Mine")
+    }
+
+    func testOpeningATaskWithAClashAsks() async throws {
+        let edit = try await clash()
+        let window = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 500, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: TaskDetail(edit: edit).environment(model).environment(store))
+        window.orderBack(nil)
+        defer { window.attachedSheet.map(window.endSheet); window.close() }
+        for _ in 0..<100 where window.attachedSheet == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotNil(window.attachedSheet)
+    }
+
+    func testARepeatAddedElsewhereIsNotDroppedSilently() async throws {
+        model.select(task: "2")
+        let edit = try XCTUnwrap(model.task)
+        edit.draft.setDue(nil)
+        try await api.changeTask("2", ["recurrence": .object(["every": .int(1), "unit": .string("week")])])
+        await model.save()
+        XCTAssertEqual(edit.clash?.fields, ["repeats"])
+        edit.useTheirs()
+        XCTAssertEqual(edit.draft.recurrence?.label, "Weekly")
+        XCTAssertNotNil(edit.draft.dueDate, "a repeat needs a due date")
+
+        model.select(task: "1") // repeats already
+        let other = try XCTUnwrap(model.task)
+        other.draft.setDue(nil)
+        try await api.changeTask("1", ["recurrence": .object(["every": .int(1), "unit": .string("month")])])
+        await model.save()
+        XCTAssertEqual(other.clash?.fields, ["repeats"])
+    }
+
+    func testAnOldNoteSearchDoesNotReplaceANewerOne() async throws {
+        await store.loadNotes(matching: "lighthouse")
+        await api.slow(search: "lighthouse")
+        let old = Task { await store.loadNotes() }
+        try await Task.sleep(for: .milliseconds(30))
+        await store.loadNotes(matching: "sage")
+        XCTAssertEqual(store.notes.map(\.id), ["n2"])
+        await api.slow(search: nil)
+        await old.value
+        XCTAssertEqual(store.notes.map(\.id), ["n2"])
     }
 
     func testMarkingDoneWaitsForASaveThatIsRunning() async throws {
@@ -335,10 +407,11 @@ private actor Elsewhere: NaviAPI {
     private let demo = DemoAPI()
     private var lose = false
     private var held = false
+    private var slowSearch: String?
     private var answered: [String: Data] = [:]
 
     func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data {
-        while held { try await Task.sleep(for: .milliseconds(5)) }
+        while held || (tool == "find_notes" && slowSearch != nil && arguments["text"] == .string(slowSearch!)) { try await Task.sleep(for: .milliseconds(5)) }
         if tool == "update_tasks", case .array(let items)? = arguments["updates"], case .object(let item)? = items.first {
             let now = try await demo.openTasks().first { .string($0.id) == item["id"] }
             guard let now, item["expectedVersion"] == .int(now.version) else { throw NaviError.conflict }
@@ -357,6 +430,7 @@ private actor Elsewhere: NaviAPI {
     /// Makes every reply wait until `release`.
     func hold() { held = true }
     func release() { held = false }
+    func slow(search: String?) { slowSearch = search }
     func changeTask(_ id: String, _ fields: [String: JSONValue]) async throws {
         _ = try await demo.call("update_tasks", ["updates": .array([.object(fields.merging(["id": .string(id)]) { $1 })])])
     }

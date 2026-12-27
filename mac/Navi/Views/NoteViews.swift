@@ -72,7 +72,7 @@ struct NoteDetail: View {
                         Hairline()
                         HStack {
                             Spacer()
-                            Button("Cancel") { if edit.isChanged { confirmDiscard = true } else { edit.revert() } }
+                            Button("Cancel") { if edit.isChanged { confirmDiscard = true } else { edit.revert() } }.disabled(edit.saving)
                             if edit.saving { ProgressView().controlSize(.small) }
                             Button("Save") { Task { _ = await edit.save(to: store) } }.buttonStyle(MainButton()).disabled(!edit.canSave)
                         }.padding(12).background(Color.panel)

@@ -25,6 +25,10 @@ struct Clash {
         compare("reminder", \.remindAt) { $0.map { Day.reminderLabel($0, dueDate: nil, today: Day.string(Date())) } }
         compare("priority", \.priority) { TaskForm.priorities[$0] }
         compare("project", \.project) { $0.isEmpty ? nil : $0 }
+        if mine.dueDate == nil, let repeats = new.recurrence, repeats != before.recurrence { // a repeat needs the due date removed here
+            if !fields.contains("repeats") { fields.append("repeats"); other.append("Repeats: \(repeats.label)") }
+            theirs.dueDate = new.dueDate; theirs.recurrence = repeats
+        }
         if fields.isEmpty { return nil }
         if theirs.dueDate == nil { theirs.recurrence = nil }
         self.fields = fields; self.theirs = theirs
@@ -51,7 +55,8 @@ final class TaskEdit: Identifiable {
     init(new draft: TaskDraft) { self.draft = draft; self.original = draft }
 
     var isChanged: Bool { draft != original }
-    var canSave: Bool { !saving && isChanged && !draft.trimmedTitle.isEmpty }
+    /// Not while a clash waits for an answer: saving then would replace the other version unasked.
+    var canSave: Bool { !saving && isChanged && clash == nil && !draft.trimmedTitle.isEmpty }
 
     func revert() { draft = original; problem = nil; clash = nil }
     func useTheirs() { if let clash { draft = clash.theirs; self.clash = nil } }
@@ -68,7 +73,7 @@ final class TaskEdit: Identifiable {
         guard canSave else { return nil }
         saving = true
         defer { saving = false }
-        problem = nil; clash = nil
+        problem = nil
         var id = task?.id
         let saved = await store.attempt(report: { self.problem = $0 }) {
             if let task { try await saveEdit(of: task, to: store) } else {

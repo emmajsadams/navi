@@ -31,7 +31,6 @@ struct MainButton: ButtonStyle {
     }
 }
 
-/// Wraps for a dialog that shows `text` until it is dismissed.
 /// Marks the selected row in the column that the arrow keys move through.
 struct KeyboardHere: ViewModifier {
     let on: Bool
@@ -40,6 +39,7 @@ struct KeyboardHere: ViewModifier {
     }
 }
 
+/// Wraps for a dialog that shows `text` until it is dismissed.
 struct FailureAlert: ViewModifier {
     @Binding var text: String?
     func body(content: Content) -> some View {

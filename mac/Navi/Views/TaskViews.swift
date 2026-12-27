@@ -183,7 +183,7 @@ struct TaskDetail: View {
                 HStack {
                     Text("Not saved").foregroundStyle(Color.inkQuiet)
                     Spacer()
-                    Button("Undo Changes") { edit.revert(); model.tasksChanged() }
+                    Button("Undo Changes") { edit.revert(); model.tasksChanged() }.disabled(edit.saving)
                     if edit.saving { ProgressView().controlSize(.small) }
                     Button("Save") { Task { _ = await edit.save(to: store) } }.buttonStyle(MainButton()).disabled(!edit.canSave)
                 }.padding(12).background(Color.panel)

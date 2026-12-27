@@ -115,7 +115,7 @@ final class Store {
         if !text.isEmpty { arguments["text"] = .string(text) }
         do {
             let page = try await api.call("find_notes", arguments, as: NotePage.self)
-            guard !Task.isCancelled, started == session else { return }
+            guard !Task.isCancelled, started == session, text == noteSearch else { return }
             notes = page.notes; notesTotal = page.total; notesProblem = nil
         } catch is CancellationError {} catch { if started == session { notesProblem = error.localizedDescription } }
     }
