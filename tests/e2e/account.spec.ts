@@ -33,7 +33,7 @@ test("the owner signs in with their account, a connector then works, and signing
   await page.goto("/settings");
   await fits(page);
   await page.screenshot({ path: `test-results/account-settings-${test.info().project.name}.png`, fullPage: true });
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL("http://127.0.0.1:3102/sign-in");
   expect((await context.cookies()).map((c) => c.name)).toEqual([]);
   expect((await fetch("http://127.0.0.1:3311/app", { method: "POST", headers: { authorization: `Bearer ${session.value}` }, body: JSON.stringify({ fn: "snapshot" }) })).status).toBe(401);
@@ -68,8 +68,8 @@ test("the owner makes a read-only token in Settings, an app uses it, and revokin
   await expect(page.getByText("This browser", { exact: true }).last()).toBeVisible();
   await expect(page.getByLabel("MCP address", { exact: true }).first()).toHaveValue("http://127.0.0.1:3102/api/mcp");
   await page.getByLabel("Name").fill(name);
-  await page.getByLabel("Access", { exact: true }).selectOption("read");
-  await page.getByLabel("Works for").selectOption("30");
+  await page.getByRole("combobox", { name: "Access" }).selectOption("read");
+  await page.getByRole("combobox", { name: "Works for" }).selectOption("30");
   await fits(page);
   await page.screenshot({ path: `test-results/token-form-${project}.png`, fullPage: true });
   const sent = page.waitForRequest((r) => r.url().endsWith("/api/navi") && (r.postData() ?? "").includes("createToken"));
