@@ -17,6 +17,7 @@ One account is allowed: the one whose confirmed email address is `NAVI_ADMIN_EMA
 | `NAVI_SIGN_IN_ISSUER` | yes | yes | address of the sign-in service |
 | `NAVI_SIGN_IN_CLIENT` | yes | yes | public id of Navi's application there |
 | `NAVI_WEB_ORIGIN` | yes | no | address of the web app |
+| `NAVI_BLOCKED_CONNECTORS` | optional | no | connectors to refuse |
 
 Navi uses Clerk. Another OpenID Connect service would work if its address has no path, its keys are at `/.well-known/jwks.json`, and its other addresses are on the same host. None of its code runs in Navi's pages, and Navi holds no secret for it. After a sign-in the browser gets Navi's own session, a cookie that page scripts cannot read, for 90 days. **Sign out** ends that session in the database and signs the browser out of the service, so the next person there is asked who they are. If either part fails, the sign-in page says so. If Navi's part failed, `pnpm navi:hosted token prod revoke web` ends every browser session.
 
@@ -30,7 +31,7 @@ Only the account that signed in last counts as the admin. Signing in with a seco
 
 Add `https://<database>.convex.site/mcp`, or `/api/mcp` on the web app, in Claude or ChatGPT. The client finds the sign-in service by itself and asks you to sign in. Its token must be made for that exact address, and the account must have signed in to the web app once before. A connector has full access.
 
-To stop one connector, remove its access in Clerk, under the user's authorized applications. A token it already has can work for up to a day. To stop all of them at once, remove `NAVI_SIGN_IN_ISSUER` from Convex; browsers that are signed in stay signed in. Put it back when the old tokens have run out.
+To stop one connector at once, add its host, such as `claude.ai`, to `NAVI_BLOCKED_CONNECTORS` in Convex (separate several with commas). The host is the name shown in the change history. Clerk cannot do this: it has no way to take back an access token, which lasts up to a day. To stop all of them at once, remove `NAVI_SIGN_IN_ISSUER` from Convex; browsers that are signed in stay signed in. They work again if you put it back, so block the ones you no longer want first.
 
 ## Setting up Clerk
 

@@ -40,9 +40,12 @@ export async function personFrom(idToken: string, { issuer, client, admin }: Acc
 export async function connectorFrom(token: string, { issuer }: Accounts, addresses: string[]) {
   const claims = await verified(token, issuer, addresses, "at+jwt");
   if (!claims) return null;
+  const id = String(claims.client_id ?? "");
   let name = "connector";
-  try { name = new URL(String(claims.client_id)).hostname; } catch { /* registered by id, not by address */ }
-  return { subject: claims.sub!, name };
+  try { name = new URL(id).hostname; } catch { /* registered by id, not by address */ }
+  // The account service cannot take back a token it has given out, so Navi keeps its own list.
+  const blocked = setting("NAVI_BLOCKED_CONNECTORS").toLowerCase().split(",").map((s) => s.trim()).some((s) => s && (s === name || s === id.toLowerCase()));
+  return { subject: claims.sub!, name, blocked };
 }
 export const JWT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
 /** Tells an MCP client where to sign in (RFC 9728). */

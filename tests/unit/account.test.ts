@@ -119,6 +119,16 @@ test("turning the account service off stops connectors at once", async () => {
   vi.stubEnv("NAVI_SIGN_IN_ISSUER", "");
   expect((await list(connector)).status).toBe(401);
 });
+test("one connector can be blocked at once, while the others keep working", async () => {
+  await signIn(await idp.idToken());
+  const claude = await idp.accessToken(), other = await idp.accessToken({ client_id: "https://other.example/client.json" }), unnamed = await idp.accessToken({ client_id: "abc123" });
+  vi.stubEnv("NAVI_BLOCKED_CONNECTORS", "x.example, Claude.example,abc123");
+  const refused = await list(claude);
+  expect(refused.status).toBe(403);
+  expect((await refused.json()).error.message).toContain("blocked");
+  expect((await list(unnamed)).status).toBe(403);
+  expect((await list(other)).status).toBe(200);
+});
 test("a slash at the end of the web address makes no difference", async () => {
   vi.stubEnv("NAVI_WEB_ORIGIN", "https://navi.test/");
   await signIn(await idp.idToken());

@@ -26,6 +26,7 @@ async function connector(ctx: ActionCtx, request: Request) {
   const web = issuerUrl(process.env.NAVI_WEB_ORIGIN);
   const found = await connectorFrom(token, settings, [`${process.env.CONVEX_SITE_URL}/mcp`, ...(web ? [`${web}/api/mcp`] : [])]);
   if (!found) return null;
+  if (found.blocked) return "blocked" as const;
   const admin = await ctx.runMutation(internal.tokens.connector, { issuer: settings.issuer, subject: found.subject });
   return admin === "busy" ? admin : admin ? { ...admin, name: found.name } : ("stranger" as const);
 }
@@ -41,6 +42,7 @@ const METADATA = "/.well-known/oauth-protected-resource/mcp";
 const mcp = httpAction(async (ctx, request) => {
   const token = (await authenticate(ctx, request)) ?? (await connector(ctx, request));
   if (!token) return refuse(401, "Missing, invalid or revoked Navi access token", { "www-authenticate": challenge(accounts() && `${process.env.CONVEX_SITE_URL}${METADATA}`) });
+  if (token === "blocked") return refuse(403, "The owner blocked this connector in Navi");
   if (token === "stranger") return refuse(403, "This account can't use Navi. If it is yours, sign in to Navi in a browser once, then try again");
   if (token === "busy") return refuse(429, BUSY, LATER);
   if (request.method !== "POST") return refuse(405, "Use POST", { allow: "POST" });
