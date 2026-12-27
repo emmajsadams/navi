@@ -111,8 +111,9 @@ private struct NoteEditor: View {
             VStack(spacing: 0) {
                 TextField("Title", text: $title, prompt: Text("Title").quiet).font(.title2.bold()).padding(.horizontal).padding(.vertical, 10)
                 Line()
-                TextEditor(text: $text).padding(.horizontal, 11).accessibilityLabel("Note text")
+                TextEditor(text: $text).scrollContentBackground(.hidden).padding(.horizontal, 11).accessibilityLabel("Note text")
             }
+            .background(Color(.background))
             .navigationTitle(note == nil ? "New note" : "Edit note").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if changed { confirmDiscard = true } else { dismiss() } } }

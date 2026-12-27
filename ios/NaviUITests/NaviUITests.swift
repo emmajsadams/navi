@@ -62,13 +62,10 @@ final class NaviUITests: XCTestCase {
     /// The system's own greys are too pale on Navi's background, so this measures what is really drawn.
     @MainActor func testSmallTextIsEasyToReadInLightAndDark() throws {
         continueAfterFailure = true // report every pale text at once
-        let before = XCUIDevice.shared.appearance
-        defer { XCUIDevice.shared.appearance = before }
-        for (mode, name) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
-            XCUIDevice.shared.appearance = mode
-            start("-demo")
+        for name in ["light", "dark"] {
+            start("-demo", "-look", name)
             XCTAssertTrue(app.staticTexts["Due today"].waitForExistence(timeout: 20))
-            try waitUntilDrawn(dark: mode == .dark)
+            try waitUntilDrawn(dark: name == "dark")
             try readable("Due today", name)
             tab("Tasks").tap()
             XCTAssertTrue(app.staticTexts["Projects"].waitForExistence(timeout: 5))
@@ -79,6 +76,11 @@ final class NaviUITests: XCTestCase {
             try readable("Connection", name)
             try readable("A reminder made on another device", name)
             shot("10-settings-\(name)")
+            tab("Notes").tap()
+            app.buttons["Add note"].firstMatch.tap()
+            XCTAssertTrue(app.textViews["Note text"].waitForExistence(timeout: 5))
+            try waitUntilDrawn(dark: name == "dark") // still, after moving around
+            shot("11-note-editor-\(name)")
         }
     }
     @MainActor private func readable(_ words: String, _ mode: String) throws {
@@ -88,12 +90,12 @@ final class NaviUITests: XCTestCase {
         let contrast = ((light.max() ?? 0) + 0.05) / ((light.min() ?? 0) + 0.05)
         XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(words), \(mode)")
     }
-    /// A mode set just before launch can take a moment to show. Without this, the dark half could measure a light screen and pass.
+    /// Without this check, the dark half could measure a light screen and pass.
     @MainActor private func waitUntilDrawn(dark: Bool) throws {
-        for _ in 0..<20 {
+        for _ in 1...10 {
             let light = try brightness(app.screenshot().image).sorted()
             if (light[light.count / 2] < 0.2) == dark { return }
-            Thread.sleep(forTimeInterval: 0.5)
+            Thread.sleep(forTimeInterval: 1)
         }
         XCTFail("The screen never turned \(dark ? "dark" : "light")")
     }
