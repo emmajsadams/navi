@@ -1,11 +1,13 @@
 "use client";
 import { Check, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
-import type { Memory } from "../lib/view";
+import type { Memory as Fact } from "../lib/view";
 import { useNavi } from "./provider";
 import { Loading } from "./tasks";
 import { Dialog, Empty } from "./ui";
 
+/** Only a suggestion says what it replaces. */
+type Memory = Fact & { replaces?: { id: string; text: string } | null };
 const day = (at: string) => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 const source = (m: Memory) => (m.from === "you" ? `Added by you, ${day(m.createdAt)}` : `From ${m.from}, ${day(m.createdAt)}`);
 
@@ -59,15 +61,17 @@ export function MemoryPage() {
 function MemoryDialog({ memory, waiting, onClose }: { memory: Memory | null; waiting: boolean; onClose: () => void }) {
   const { data, call, attempt } = useNavi();
   const [text, setText] = useState(memory?.text ?? ""), [mayChange, setMayChange] = useState(memory?.mayChange ?? false), [saving, setSaving] = useState(false);
-  const [version, setVersion] = useState(memory?.version); // the one this edit replaces
-  const latest = memory && data && [...data.memories.waiting, ...data.memories.kept].find((m) => m.id === memory.id);
+  const [seen, setSeen] = useState(memory); // the version this edit replaces
+  const latest: Memory | null | undefined = memory && data && [...data.memories.waiting, ...data.memories.kept].find((m) => m.id === memory.id);
   const gone = memory && data && !latest ? (data.memories.forgotten.some((m) => m.id === memory.id) ? "forgotten" : "deleted") : null;
-  const newer = latest && version !== undefined && latest.version > version ? latest : null;
+  const newer = latest && seen && latest.version > seen.version ? latest : null;
+  // The fact that saving this will hide, always shown before it happens.
+  const named = (latest ?? seen)?.replaces, old = named && data?.memories.kept.find((m) => m.id === named.id);
   const changed = text !== (memory?.text ?? "") || mayChange !== (memory?.mayChange ?? false);
   const close = () => { if (!changed || confirm("Close without saving?")) onClose(); };
   async function save() {
     setSaving(true);
-    const ok = await attempt(() => memory && !gone ? call("updateMemory", { id: memory.id, text, mayChange, keep: true, expectedVersion: version }) : call("addMemory", { text, mayChange }));
+    const ok = await attempt(() => memory && !gone ? call("updateMemory", { id: memory.id, text, mayChange, keep: true, expectedVersion: seen!.version }) : call("addMemory", { text, mayChange, ...(old ? { replaces: old.id } : {}) }));
     setSaving(false);
     if (ok) onClose();
   }
@@ -75,7 +79,8 @@ function MemoryDialog({ memory, waiting, onClose }: { memory: Memory | null; wai
     <form className="form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <label className="wide">Fact<textarea data-focus rows={3} maxLength={300} required value={text} placeholder="Such as: Is vegetarian" onChange={(e) => setText(e.target.value)} /></label>
       <label className="wide switch"><input type="checkbox" checked={mayChange} onChange={(e) => setMayChange(e.target.checked)} />This can change, so check with me after six months</label>
-      {newer && <p className="wide memory-newer" role="status">This was changed somewhere else. It now says “{newer.text}”.<button type="button" className="small" onClick={() => setVersion(newer.version)}>Replace it with mine</button></p>}
+      {old && !newer && <p className="wide hint">Replaces “{old.text}”</p>}
+      {newer && <p className="wide memory-newer" role="status">This was changed somewhere else. {newer.text === seen!.text ? old && `Keeping it now replaces “${old.text}”.` : `It now says “${newer.text}”.`}<button type="button" className="small" onClick={() => setSeen(newer)}>{newer.text === seen!.text ? "Continue" : "Replace it with mine"}</button></p>}
       {gone && <p className="wide memory-newer" role="status">This was {gone} somewhere else. You can still save your text as a new memory.</p>}
       <footer className="wide"><button type="button" onClick={close}>Cancel</button><button className="primary" disabled={saving || !!newer || !text.trim()}>{gone ? "Save as new" : waiting ? "Save and keep" : "Save"}</button></footer>
     </form>

@@ -748,6 +748,24 @@ test.describe("memory", () => {
     expect(kept.status()).toBe(200);
     expect((await ai(device.token, "get_memory")).aboutUser).toMatchObject([{ fact: "Plays chess" }]);
   });
+  test("the edit dialog says what will be replaced, even if that is only known later", async ({ page, device }) => {
+    const york = await device.call<{ id: string }>("addMemory", { text: "Lives in York" });
+    const { id } = await ai(device.token, "remember", { fact: "Lives in Leeds" });
+    await page.goto("/memory");
+    await page.getByRole("button", { name: "Edit: Lives in Leeds" }).click();
+    await page.getByLabel("Fact").fill("Lives in Leeds, near the park");
+    await ai(device.token, "remember", { fact: "Lives in Leeds", replaces: york.id });
+    await expect(page.getByText("Keeping it now replaces “Lives in York”")).toBeVisible({ timeout: 8000 });
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("dialog").getByText("Replaces “Lives in York”")).toBeVisible();
+    await fits(page);
+    // Discarded on another device: what is saved as new still replaces it.
+    const { waiting } = await device.call<MemoryLists>("memories");
+    await device.call("forgetMemory", { id, forgotten: true, expectedVersion: waiting[0].version });
+    await page.getByRole("button", { name: "Save as new" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect((await device.call<MemoryLists>("memories")).kept).toMatchObject([{ text: "Lives in Leeds, near the park" }]);
+  });
   test("an edit survives the memory being forgotten somewhere else", async ({ page, device }) => {
     const made = await device.call<{ id: string }>("addMemory", { text: "Likes tea" });
     await page.goto("/memory");

@@ -79,8 +79,9 @@ export function createServer({ backend, today, timeZone, actor, readOnly, onCall
     mayChange: z.boolean().optional().describe("True for something that can change, such as a job, home or plan"),
     replaces: id.optional().describe("Id from get_memory of the fact this updates or contradicts"),
   }, async ({ fact, ...args }, db) => {
-    const { id, status } = await db.mutation(api.memories.suggest, { ...args, text: fact, actor: client() });
+    const { id, status, oldFactStays } = await db.mutation(api.memories.suggest, { ...args, text: fact, actor: client() });
     const next = { waiting: "Not remembered yet: the user must press Keep on Navi's Memory page. Tell them in a few words.", kept: "Navi already remembers this.", refused: "The user turned this down before. Don't suggest it again." }[status];
+    if (oldFactStays) return { id, status, next: `${next} But the fact you said it replaces is still kept, and this won't replace it. Ask the user whether to forget that one; if they say yes, call forget_memory with its id.` };
     const kept = status === "waiting" && !args.replaces ? (await db.query(api.memories.forClients, {})).aboutUser : [];
     if (!kept.length) return { id, status, next };
     return { id, status, next: `Not finished: does this make any fact in keptFacts wrong or out of date? If so, call remember again now with the same fact and replaces set to that id, or the user ends up with both. If not, it is done. ${next}`, keptFacts: kept.map((m) => ({ id: m.id, fact: m.fact })) };
