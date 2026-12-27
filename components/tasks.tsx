@@ -4,13 +4,13 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { addDays, daysBetween, moveDays } from "../lib/calendar";
 import { parseQuickAdd } from "../lib/quick-add";
 import { byDue, dayLabel, localStamp, reminderLabel, repeatLabel, type Recurrence, type Task } from "../lib/view";
-import { useLuma } from "./provider";
+import { useNavi } from "./provider";
 import { Dialog, Empty } from "./ui";
 
 const PRIORITY = ["", "Urgent", "High", "Medium", "None"];
 
 export function QuickAdd({ project, day }: { project?: string; day?: string }) {
-  const { today, call, attempt, data } = useLuma();
+  const { today, call, attempt, data } = useNavi();
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const sent = useRef<{ text: string; id: string } | null>(null);
@@ -44,7 +44,7 @@ export function QuickAdd({ project, day }: { project?: string; day?: string }) {
 }
 
 export function TaskRow({ task, hideDue = false }: { task: Task; hideDue?: boolean }) {
-  const { today, complete, openTask, data } = useLuma();
+  const { today, complete, openTask, data } = useNavi();
   const [working, setWorking] = useState(false);
   const parent = task.parentId && data?.tasks.find((t) => t.id === task.parentId);
   return <li className={working ? "task working" : "task"}>
@@ -73,7 +73,7 @@ export function TaskGroup({ title, tasks, hideDue, tone, limit }: { title: strin
 }
 
 export function TasksPage() {
-  const { data, today, call, attempt } = useLuma();
+  const { data, today, call, attempt } = useNavi();
   const [project, setProject] = useState<string | null>(null); // null: all, "": none
   const [search, setSearch] = useState("");
   const projects = useMemo(() => { const n = new Map<string, number>(); for (const t of data?.tasks ?? []) if (t.project) n.set(t.project, (n.get(t.project) ?? 0) + 1); return [...n].sort((a, b) => a[0].localeCompare(b[0])); }, [data]);
@@ -97,7 +97,7 @@ export function TasksPage() {
       <button className="link" onClick={() => void attempt(() => call("updateTasks", { updates: [{ id: t.id, status: "todo", expectedVersion: t.version }] }))}>Reopen</button></li>)}</ul></details>}
   </>;
 }
-export const Loading = () => { const { problem } = useLuma(); return problem ? <Empty title="Can’t load Luma">{problem}</Empty> : <p className="loading" role="status">Loading…</p>; };
+export const Loading = () => { const { problem } = useNavi(); return problem ? <Empty title="Can’t load Navi">{problem}</Empty> : <p className="loading" role="status">Loading…</p>; };
 
 const REPEATS: Recurrence[] = [{ every: 1, unit: "day" }, { every: 1, unit: "weekday" }, { every: 1, unit: "week" }, { every: 2, unit: "week" }, { every: 1, unit: "month" }];
 type Fields = Pick<Task, "title" | "description" | "priority" | "dueDate" | "remindAt" | "recurrence" | "project">;
@@ -107,7 +107,7 @@ const keys = ["title", "description", "priority", "dueDate", "remindAt", "recurr
 
 /** Edits a copy, and sends only the fields the person changed. */
 export function TaskDialog({ task }: { task: Task }) {
-  const { openTask, call, attempt, toast, data, today } = useLuma();
+  const { openTask, call, attempt, toast, data, today } = useNavi();
   const [base, setBase] = useState(task);
   const [draft, setDraft] = useState(fieldsOf(task));
   const [saving, setSaving] = useState(false);

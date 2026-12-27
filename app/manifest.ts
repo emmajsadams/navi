@@ -13,19 +13,19 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#12111f",
     icons: [
       {
-        src: "/icons/luma-192.png",
+        src: "/icons/navi-192.png",
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icons/luma-512.png",
+        src: "/icons/navi-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icons/luma-maskable-512.png",
+        src: "/icons/navi-maskable-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",

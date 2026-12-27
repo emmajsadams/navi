@@ -12,7 +12,7 @@ struct Recurrence: Codable, Hashable, Sendable {
     var json: JSONValue { .object(["every": .int(every), "unit": .string(unit)]) }
 }
 
-struct LumaTask: Codable, Identifiable, Hashable, Sendable {
+struct NaviTask: Codable, Identifiable, Hashable, Sendable {
     var id: String
     var title: String
     var description: String = ""
@@ -28,10 +28,10 @@ struct LumaTask: Codable, Identifiable, Hashable, Sendable {
 
     var isDone: Bool { status == "done" }
 
-    static func dueFirst(_ a: LumaTask, _ b: LumaTask) -> Bool {
+    static func dueFirst(_ a: NaviTask, _ b: NaviTask) -> Bool {
         (a.dueDate ?? "9999", a.priority, a.title, a.id) < (b.dueDate ?? "9999", b.priority, b.title, b.id)
     }
-    static func urgentFirst(_ a: LumaTask, _ b: LumaTask) -> Bool {
+    static func urgentFirst(_ a: NaviTask, _ b: NaviTask) -> Bool {
         (a.priority, a.dueDate ?? "9999", a.title, a.id) < (b.priority, b.dueDate ?? "9999", b.title, b.id)
     }
 }
@@ -53,7 +53,7 @@ struct Note: Codable, Identifiable, Hashable, Sendable {
     var version: Int
 }
 
-struct TaskPage: Codable, Sendable { var tasks: [LumaTask]; var truncated: Bool }
+struct TaskPage: Codable, Sendable { var tasks: [NaviTask]; var truncated: Bool }
 struct Saved: Codable, Sendable { var id: String; var title: String; var version: Int }
 struct NotePage: Codable, Sendable { var notes: [NoteSummary]; var total: Int }
 
@@ -68,7 +68,7 @@ struct TaskDraft: Equatable, Sendable {
     var project = ""
 
     init(project: String = "", dueDate: String? = nil) { self.project = project; self.dueDate = dueDate }
-    init(_ task: LumaTask) {
+    init(_ task: NaviTask) {
         title = task.title; description = task.description; priority = task.priority; dueDate = task.dueDate
         remindAt = task.remindAt; recurrence = task.recurrence; project = task.project ?? ""
     }
@@ -87,7 +87,7 @@ struct TaskDraft: Equatable, Sendable {
     }
 
     /// The task changed elsewhere while this form was open: keep what the person edited and take the rest from the newer version.
-    func rebased(from old: LumaTask, onto new: LumaTask) -> TaskDraft {
+    func rebased(from old: NaviTask, onto new: NaviTask) -> TaskDraft {
         let before = TaskDraft(old)
         var out = TaskDraft(new)
         func keep<T: Equatable>(_ field: WritableKeyPath<TaskDraft, T>) { if self[keyPath: field] != before[keyPath: field] { out[keyPath: field] = self[keyPath: field] } }
@@ -96,7 +96,7 @@ struct TaskDraft: Equatable, Sendable {
         return out
     }
 
-    func changes(from task: LumaTask) -> [String: JSONValue] {
+    func changes(from task: NaviTask) -> [String: JSONValue] {
         let old = TaskDraft(task)
         var out: [String: JSONValue] = [:]
         if trimmedTitle != old.title { out["title"] = .string(trimmedTitle) }

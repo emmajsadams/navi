@@ -10,8 +10,8 @@ test("install manifest links to real correctly sized icons", async ({
   expect(response.ok()).toBe(true);
   const manifest = await response.json();
   expect(manifest).toMatchObject({
-    name: "Luma",
-    short_name: "Luma",
+    name: "Navi",
+    short_name: "Navi",
     start_url: "/",
     scope: "/",
     display: "standalone",

@@ -155,8 +155,8 @@ test("find_tasks pages through every match", async () => {
   expect(new Set(pages.flatMap((p) => p.tasks.map((t: { id: string }) => t.id))).size).toBe(5);
 });
 test("the iPhone pairing link survives URL characters", () => {
-  const link = new URL(pairingLink("https://mac.example.ts.net:8447/mcp", "luma_a-b_c"));
-  expect([link.protocol, link.host, link.searchParams.get("url"), link.searchParams.get("token")]).toEqual(["luma:", "connect", "https://mac.example.ts.net:8447/mcp", "luma_a-b_c"]);
+  const link = new URL(pairingLink("https://mac.example.ts.net:8447/mcp", "navi_a-b_c"));
+  expect([link.protocol, link.host, link.searchParams.get("url"), link.searchParams.get("token")]).toEqual(["navi:", "connect", "https://mac.example.ts.net:8447/mcp", "navi_a-b_c"]);
 });
 test("completing in the web app moves the reminder too", async () => {
   const c = await connect();

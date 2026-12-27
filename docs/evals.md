@@ -1,6 +1,6 @@
 # Evals
 
-Do Luma's tools work in every harness, and does work survive moving between them?
+Do Navi's tools work in every harness, and does work survive moving between them?
 
     pnpm evals                                     # every scenario, both directions, about a minute
     pnpm evals --filter-pattern 'cut off' --repeat 5
@@ -11,7 +11,7 @@ These use real models through your Claude Code and Codex logins, so they use you
 ## How a trial works
 
 1. A new throwaway owner gets the scenario's data. Ownership checks keep it apart from yours.
-2. The harness runs headless in an empty directory with only Luma attached. Flags in `evals/harnesses.ts` keep out your connectors, settings and instructions. Claude Code's tool list is checked on every run; Codex does not report its list, so only the calls it makes are checked.
+2. The harness runs headless in an empty directory with only Navi attached. Flags in `evals/harnesses.ts` keep out your connectors, settings and instructions. Claude Code's tool list is checked on every run; Codex does not report its list, so only the calls it makes are checked.
 3. The database is compared before and after. **Any change the scenario did not call for is a failure.** The route taken is recorded, not graded.
 4. In a handoff, step 2 is a new session in the other harness.
 

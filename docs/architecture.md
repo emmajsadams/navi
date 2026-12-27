@@ -1,6 +1,6 @@
-# Luma architecture and delivery plan
+# Navi architecture and delivery plan
 
-Luma is a cozy, sci-fi personal home for tasks, notes and calendar, and a testbed for an issue-driven software factory.
+Navi is a cozy, sci-fi personal home for tasks, notes and calendar, and a testbed for an issue-driven software factory.
 
 ## Product
 - Next.js App Router + TypeScript + responsive accessible UI hosted on Vercel.
@@ -17,13 +17,13 @@ Luma is a cozy, sci-fi personal home for tasks, notes and calendar, and a testbe
 - Mutations use conflict/version handling where concurrent overwrites matter. MCP create operations need retry idempotency. Deletion starts with trash/restore rather than irreversible removal.
 
 ## MVP sequence (canonical acceptance lives in linked GitHub issues)
-1. [Factory foundation](https://github.com/emmajsadams/luma/issues/1): contracts, issue templates, CI, browser evidence.
-2. [PWA shell](https://github.com/emmajsadams/luma/issues/2): working responsive shell and test infrastructure, explicitly labeled demo if backend not connected.
-3. [Convex backend](https://github.com/emmajsadams/luma/issues/3): owner-scoped CRUD and denial tests, then authenticated UI integration.
-4. [MCP](https://github.com/emmajsadams/luma/issues/4): domain parity, tool discovery, CRUD/search tests, auth failures, scope enforcement. Depends on backend/auth.
-5. [Deployment](https://github.com/emmajsadams/luma/issues/5): real Vercel/Convex/auth configuration and end-to-end verification. Preview backends use synthetic data, not production copies.
+1. [Factory foundation](https://github.com/emmajsadams/navi/issues/1): contracts, issue templates, CI, browser evidence.
+2. [PWA shell](https://github.com/emmajsadams/navi/issues/2): working responsive shell and test infrastructure, explicitly labeled demo if backend not connected.
+3. [Convex backend](https://github.com/emmajsadams/navi/issues/3): owner-scoped CRUD and denial tests, then authenticated UI integration.
+4. [MCP](https://github.com/emmajsadams/navi/issues/4): domain parity, tool discovery, CRUD/search tests, auth failures, scope enforcement. Depends on backend/auth.
+5. [Deployment](https://github.com/emmajsadams/navi/issues/5): real Vercel/Convex/auth configuration and end-to-end verification. Preview backends use synthetic data, not production copies.
 
-Defer external calendar sync, recurring rules, push reminders and true offline conflict resolution until the base system is reliable. Calendar MVP means Luma-owned events, not automatic Google/Apple sync.
+Defer external calendar sync, recurring rules, push reminders and true offline conflict resolution until the base system is reliable. Calendar MVP means Navi-owned events, not automatic Google/Apple sync.
 
 ## Development and verification
 `pnpm install --frozen-lockfile`; `pnpm lint`; `pnpm typecheck`; `pnpm test`; `pnpm build`; `pnpm exec playwright install chromium`; `pnpm test:e2e`.

@@ -13,20 +13,20 @@ const refuse = (status: number, message: string, headers: Record<string, string>
   new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }), { status, headers: { "content-type": "application/json", ...headers } });
 
 async function authenticate(ctx: ActionCtx, request: Request) {
-  const secret = /^Bearer (luma_[A-Za-z0-9_-]{43})$/.exec(request.headers.get("authorization") ?? "")?.[1];
+  const secret = /^Bearer ((?:navi|luma)_[A-Za-z0-9_-]{43})$/.exec(request.headers.get("authorization") ?? "")?.[1];
   return secret ? await ctx.runMutation(internal.tokens.authenticate, { hash: await sha256(secret) }) : null;
 }
 /** Data calls go through the same verified-identity checks as everything else. */
 async function connect(subject: string) {
   const convex = new ConvexHttpClient(process.env.CONVEX_CLOUD_URL!, { logger: false });
-  convex.setAuth(await signOwner(atob(process.env.LUMA_SIGNING_KEY!), subject, "5m"));
+  convex.setAuth(await signOwner(atob(process.env.NAVI_SIGNING_KEY!), subject, "5m"));
   return convex as unknown as Backend;
 }
 
 /** Stateless MCP over HTTP. The access token picks the owner. */
 const mcp = httpAction(async (ctx, request) => {
   const token = await authenticate(ctx, request);
-  if (!token) return refuse(401, "Missing, invalid or revoked Luma access token", { "www-authenticate": "Bearer" });
+  if (!token) return refuse(401, "Missing, invalid or revoked Navi access token", { "www-authenticate": "Bearer" });
   if (request.method !== "POST") return refuse(405, "Use POST", { allow: "POST" });
   const body = await request.text();
   if (body.length > 2_000_000) return refuse(413, "Request too large");
@@ -64,8 +64,8 @@ const web = httpAction(async (ctx, request) => {
     return json(200, { value: query ? await db.query(query, args as never) : await db.mutation(mutation!, args as never) });
   } catch (cause) {
     if (cause instanceof ConvexError) return json(409, { error: String(cause.data) });
-    console.error(`[luma] web ${String(call.fn)} failed`, cause);
-    return json(500, { error: "Luma could not complete this. It may not have been saved." });
+    console.error(`[navi] web ${String(call.fn)} failed`, cause);
+    return json(500, { error: "Navi could not complete this. It may not have been saved." });
   }
 });
 
@@ -85,7 +85,7 @@ const upload = httpAction(async (ctx, request) => {
   if (known) return json(200, { value: known });
   const storageId = await ctx.storage.store(new Blob([bytes], { type }));
   try { return json(200, { value: await db.mutation(api.files.add, { storageId, name, type, hash }) }); }
-  catch (cause) { await ctx.storage.delete(storageId); console.error("[luma] upload failed", cause); return json(500, { error: "Luma could not keep this file." }); }
+  catch (cause) { await ctx.storage.delete(storageId); console.error("[navi] upload failed", cause); return json(500, { error: "Navi could not keep this file." }); }
 });
 const download = httpAction(async (ctx, request) => {
   const token = await authenticate(ctx, request);
@@ -105,7 +105,7 @@ const feed = httpAction(async (ctx, request) => {
   await ctx.runMutation(internal.feeds.used, { id: found.id });
   const today = new Date().toISOString().slice(0, 10);
   return new Response(toICS(found.name, found.events, found.tasks, addDays(today, -365), addDays(today, 550)), {
-    headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "private, no-store", "content-disposition": 'inline; filename="luma.ics"' },
+    headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "private, no-store", "content-disposition": 'inline; filename="navi.ics"' },
   });
 });
 

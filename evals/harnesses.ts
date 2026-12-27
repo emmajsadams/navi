@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { root } from "../lib/local/runtime";
 
 export type HarnessName = "claude" | "codex";
-export type Luma = { owner: string; today: string; callLog: string };
+export type Navi = { owner: string; today: string; callLog: string };
 export type Reply = { text: string; model: string; ms: number; costUsd?: number; tokens?: number };
 
 /** Pinned so results stay comparable; override to test another model. */
@@ -36,20 +36,20 @@ const events = (out: string) => out.split("\n").filter((l) => l.startsWith("{"))
  * Runs one fresh, headless session in an empty directory. The flags matter: without them both CLIs load the
  * person's own connectors, settings and instructions, so an eval could act on real accounts.
  */
-export async function runHarness(name: HarnessName, prompt: string, options: { luma?: Luma; schema?: object } = {}): Promise<Reply> {
-  const { luma, schema } = options;
-  const cwd = mkdtempSync(join(tmpdir(), "luma-eval-"));
-  const env = luma && { LUMA_OWNER: luma.owner, LUMA_TODAY: luma.today, LUMA_CALL_LOG: luma.callLog, LUMA_ACTOR: name };
+export async function runHarness(name: HarnessName, prompt: string, options: { navi?: Navi; schema?: object } = {}): Promise<Reply> {
+  const { navi, schema } = options;
+  const cwd = mkdtempSync(join(tmpdir(), "navi-eval-"));
+  const env = navi && { NAVI_OWNER: navi.owner, NAVI_TODAY: navi.today, NAVI_CALL_LOG: navi.callLog, NAVI_ACTOR: name };
   const start = Date.now();
   try {
     if (name === "claude") {
-      writeFileSync(join(cwd, "mcp.json"), JSON.stringify({ mcpServers: luma ? { luma: { ...server, env } } : {} }));
+      writeFileSync(join(cwd, "mcp.json"), JSON.stringify({ mcpServers: navi ? { navi: { ...server, env } } : {} }));
       const out = events(await exec("claude", [
         "-p", prompt, "--model", models.claude, "--output-format", "stream-json", "--verbose", "--mcp-config", join(cwd, "mcp.json"), "--strict-mcp-config",
-        "--setting-sources", "", "--tools", "", "--no-chrome", "--allowedTools", "mcp__luma", "--no-session-persistence", ...(schema ? ["--json-schema", JSON.stringify(schema)] : []),
+        "--setting-sources", "", "--tools", "", "--no-chrome", "--allowedTools", "mcp__navi", "--no-session-persistence", ...(schema ? ["--json-schema", JSON.stringify(schema)] : []),
       ], cwd));
       const init = out.find((e) => e.subtype === "init");
-      const foreign = init.tools.filter((t: string) => !t.startsWith("mcp__luma__") && t !== "StructuredOutput");
+      const foreign = init.tools.filter((t: string) => !t.startsWith("mcp__navi__") && t !== "StructuredOutput");
       if (foreign.length) throw new Error(`Eval isolation broken; Claude Code also had: ${foreign.join(", ")}`);
       const result = out.findLast((e) => e.type === "result");
       if (!result || result.is_error) throw new Error(`Claude Code failed: ${result?.result}`);
@@ -67,11 +67,11 @@ export async function runHarness(name: HarnessName, prompt: string, options: { l
       "-m", models.codex, "--effort", process.env.EVAL_CODEX_EFFORT ?? "medium", "--web-search", "disabled",
       ...["apps", "plugins", "multi_agent", "in_app_browser", "shell_tool"].flatMap((f) => ["--disable", f]),
       "-c", "project_doc_max_bytes=0", "-c", 'approval_policy="never"',
-      ...(luma ? ["-c", `mcp_servers.luma.command=${toml(server.command)}`, "-c", `mcp_servers.luma.args=${toml(server.args)}`,
-        "-c", `mcp_servers.luma.env={${Object.entries(env!).map(([k, v]) => `${k}=${toml(v)}`).join(",")}}`, "-c", 'mcp_servers.luma.default_tools_approval_mode="approve"'] : []),
+      ...(navi ? ["-c", `mcp_servers.navi.command=${toml(server.command)}`, "-c", `mcp_servers.navi.args=${toml(server.args)}`,
+        "-c", `mcp_servers.navi.env={${Object.entries(env!).map(([k, v]) => `${k}=${toml(v)}`).join(",")}}`, "-c", 'mcp_servers.navi.default_tools_approval_mode="approve"'] : []),
       ...(schema ? ["--output-schema", join(cwd, "schema.json")] : []), prompt,
     ], cwd));
-    const foreign = out.filter((e) => e.item?.type === "mcp_tool_call" && e.item.server !== "luma");
+    const foreign = out.filter((e) => e.item?.type === "mcp_tool_call" && e.item.server !== "navi");
     if (foreign.length) throw new Error(`Eval isolation broken; Codex called ${foreign[0].item.server}`);
     const usage = out.findLast((e) => e.type === "turn.completed")?.usage ?? {};
     return { text: readFileSync(last, "utf8"), model: models.codex, ms: Date.now() - start, tokens: (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0) };

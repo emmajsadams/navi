@@ -1,7 +1,7 @@
 import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 
-// Internal: reachable only from Luma's own server code and the deployment owner's CLI.
+// Internal: reachable only from Navi's own server code and the deployment owner's CLI.
 export const create = internalMutation({
   args: { hash: v.string(), subject: v.string(), name: v.string(), timeZone: v.string() },
   handler: async (ctx, args) => {

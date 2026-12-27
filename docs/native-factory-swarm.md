@@ -43,7 +43,7 @@ revalidation, publication/session receipts, trusted reviewer registration, bound
 feedback escalation, and deterministic serialized merge policy. Native database
 fencing does not fence an already-issued push/PR/merge. Webhook ingress, if added,
 needs signature verification and delivery dedupe alongside reconciliation polling.
-Keep control-plane state separate from personal Luma data and retain one intake path.
+Keep control-plane state separate from personal Navi data and retain one intake path.
 
 Swarm's prompt-level verifier verdict is not a kernel-enforced review gate;
 terminal/archived parents can release children. Native PR acceptance checks useful

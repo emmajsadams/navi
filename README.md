@@ -1,4 +1,4 @@
-# Luma
+# Navi
 
 A cozy sci-fi home for tasks, notes, and calendar. Built with Next.js App Router, TypeScript, and pnpm.
 
@@ -8,15 +8,17 @@ Use macOS, Node.js 22.13+ and pnpm 9.15.0.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm luma:setup     # creates the local database
-pnpm luma:install   # builds the web app; runs both from login, with nightly backups
-pnpm luma:share     # optional: reach it from your other devices over Tailscale
-pnpm luma:token web laptop   # prints a link that signs a browser in
+pnpm navi:setup     # creates the local database
+pnpm navi:install   # builds the web app; runs both from login, with nightly backups
+pnpm navi:share     # optional: reach it from your other devices over Tailscale
+pnpm navi:token web laptop   # prints a link that signs a browser in
 ```
 
 - Web app and Apple Calendar feed: [docs/web.md](docs/web.md)
 - Claude Code, Codex and other AI clients over MCP: [docs/mcp.md](docs/mcp.md), tested by [`pnpm evals`](docs/evals.md)
 - iPhone app: [docs/ios.md](docs/ios.md)
+
+This was called Luma until December 2026. To move a checkout set up before then, run `pnpm navi:from-luma`, move the folder if you want to, then run `pnpm navi:install`. It makes a backup first and keeps your data, backups and signed-in devices. AI clients that start the MCP server from this folder must be [added again](docs/mcp.md) and restarted.
 
 ## Quality checks
 
@@ -25,7 +27,7 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm exec playwright install chromium
-LUMA_PORT=3310 pnpm luma:setup   # a throwaway database for browser tests; use a checkout you don't run Luma from
+NAVI_PORT=3310 pnpm navi:setup   # a throwaway database for browser tests; use a checkout you don't run Navi from
 pnpm build
 pnpm test:e2e
 ```

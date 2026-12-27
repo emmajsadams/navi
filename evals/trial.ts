@@ -41,7 +41,7 @@ export async function runTrial(scenarioId: string, start: HarnessName, finish: H
   const steps: Record_["steps"] = [];
   for (const [i, prompt] of scenario.steps.entries()) {
     const harness = i === 0 ? start : finish;
-    const reply = await runHarness(harness, `Today is Tuesday, March 10, 2026. My tasks and notes are in Luma.\n\n${prompt}`, { luma: { owner, today: TODAY, callLog } });
+    const reply = await runHarness(harness, `Today is Tuesday, March 10, 2026. My tasks and notes are in Navi.\n\n${prompt}`, { navi: { owner, today: TODAY, callLog } });
     steps.push({ harness, prompt, reply });
   }
   const after = await client.query(api.workspace.exportAll, {});

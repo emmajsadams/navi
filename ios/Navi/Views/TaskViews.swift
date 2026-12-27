@@ -6,9 +6,9 @@ struct TodayView: View {
 
     var body: some View {
         let today = Day.string(Date()), week = Day.add(7, to: today)
-        let due = store.tasks.filter { $0.dueDate == today }.sorted(by: LumaTask.urgentFirst)
-        let overdue = store.tasks.filter { ($0.dueDate ?? "9999") < today }.sorted(by: LumaTask.urgentFirst)
-        let upcoming = store.tasks.filter { ($0.dueDate ?? "") > today && $0.dueDate! <= week }.sorted(by: LumaTask.dueFirst)
+        let due = store.tasks.filter { $0.dueDate == today }.sorted(by: NaviTask.urgentFirst)
+        let overdue = store.tasks.filter { ($0.dueDate ?? "9999") < today }.sorted(by: NaviTask.urgentFirst)
+        let upcoming = store.tasks.filter { ($0.dueDate ?? "") > today && $0.dueDate! <= week }.sorted(by: NaviTask.dueFirst)
         TaskScreen(title: "Today", draft: TaskDraft(dueDate: today)) {
             SyncProblemRow()
             Section("Due today") {
@@ -47,12 +47,12 @@ struct BrowseView: View {
                     if loose > 0 { link("No project", "questionmark.folder", loose) { $0.project == nil } }
                 }
             } else if found.isEmpty { ContentUnavailableView.search(text: search) }
-            else { ForEach(found.sorted(by: LumaTask.dueFirst)) { TaskRow(task: $0) } }
+            else { ForEach(found.sorted(by: NaviTask.dueFirst)) { TaskRow(task: $0) } }
         }
         .searchable(text: $search, prompt: "Search open tasks")
     }
 
-    private func link(_ title: String, _ icon: String, _ count: Int, project: String = "", _ include: @escaping (LumaTask) -> Bool) -> some View {
+    private func link(_ title: String, _ icon: String, _ count: Int, project: String = "", _ include: @escaping (NaviTask) -> Bool) -> some View {
         NavigationLink {
             TaskList(title: title, draft: TaskDraft(project: project), include: include)
         } label: { Label(title, systemImage: icon).badge(count) }
@@ -61,9 +61,9 @@ struct BrowseView: View {
 
 private struct TaskList: View {
     @Environment(Store.self) private var store
-    let title: String, draft: TaskDraft, include: (LumaTask) -> Bool
+    let title: String, draft: TaskDraft, include: (NaviTask) -> Bool
     var body: some View {
-        let tasks = store.tasks.filter(include).sorted(by: LumaTask.dueFirst)
+        let tasks = store.tasks.filter(include).sorted(by: NaviTask.dueFirst)
         TaskContent(title: title, draft: draft) {
             SyncProblemRow()
             if tasks.isEmpty { Text("No open tasks").foregroundStyle(.secondary) }
@@ -114,7 +114,7 @@ private struct UndoBar: View {
 
 struct TaskRow: View {
     @Environment(Store.self) private var store
-    let task: LumaTask
+    let task: NaviTask
     var showsDue = true
     @State private var working = false
 

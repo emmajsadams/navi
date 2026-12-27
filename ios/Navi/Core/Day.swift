@@ -1,6 +1,6 @@
 import Foundation
 
-/// Luma stores calendar dates (YYYY-MM-DD) and wall-clock reminders (YYYY-MM-DDTHH:MM) without a time zone.
+/// Navi stores calendar dates (YYYY-MM-DD) and wall-clock reminders (YYYY-MM-DDTHH:MM) without a time zone.
 enum Day {
     static func calendar(_ zone: TimeZone = .current) -> Calendar {
         var c = Calendar(identifier: .gregorian)

@@ -6,17 +6,17 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { BRAND } from "../lib/brand";
 import { drafts } from "../lib/drafts";
 import { moonPhase } from "../lib/view";
-import { LumaProvider, useLuma } from "./provider";
+import { NaviProvider, useNavi } from "./provider";
 import { TaskDialog } from "./tasks";
 import { Dialog, Moon } from "./ui";
 
 const LINKS = [["/", "Today", Sun], ["/tasks", "Tasks", CircleCheck], ["/calendar", "Calendar", CalendarDays], ["/notes", "Notes", NotebookPen], ["/settings", "Settings", Settings]] as const;
 
-export function Shell({ children }: { children: ReactNode }) { return <LumaProvider><Frame>{children}</Frame></LumaProvider>; }
+export function Shell({ children }: { children: ReactNode }) { return <NaviProvider><Frame>{children}</Frame></NaviProvider>; }
 
 function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { openedTask, problem, data } = useLuma();
+  const { openedTask, problem, data } = useNavi();
   const [finding, setFinding] = useState(false);
   const waiting = useSyncExternalStore(drafts.watch, drafts.waiting, drafts.waiting);
   useEffect(() => {
@@ -44,7 +44,7 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 function Finder({ onClose }: { onClose: () => void }) {
-  const { data, openTask } = useLuma();
+  const { data, openTask } = useNavi();
   const router = useRouter();
   const [text, setText] = useState("");
   const [picked, setPicked] = useState(0);

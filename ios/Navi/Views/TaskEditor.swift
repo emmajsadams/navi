@@ -4,7 +4,7 @@ struct TaskEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     /// The version being edited. Kept here, not read from the list, so a refresh behind this form can't make old values look like edits.
-    @State private var task: LumaTask?
+    @State private var task: NaviTask?
     @State private var draft: TaskDraft
     @State private var original: TaskDraft
     @State private var saving = false
@@ -14,7 +14,7 @@ struct TaskEditor: View {
     @State private var tried = false
     @FocusState private var titleFocused: Bool
 
-    init(task: LumaTask) { _task = State(initialValue: task); let d = TaskDraft(task); _draft = State(initialValue: d); _original = State(initialValue: d) }
+    init(task: NaviTask) { _task = State(initialValue: task); let d = TaskDraft(task); _draft = State(initialValue: d); _original = State(initialValue: d) }
     init(draft: TaskDraft) { _task = State(initialValue: nil); _draft = State(initialValue: draft); _original = State(initialValue: draft) }
 
     private static let repeats: [Recurrence] = [.init(every: 1, unit: "day"), .init(every: 1, unit: "weekday"), .init(every: 1, unit: "week"), .init(every: 2, unit: "week"), .init(every: 1, unit: "month")]
@@ -95,15 +95,15 @@ struct TaskEditor: View {
             if saved { dismiss() }
         }
     }
-    private func saveEdit(_ old: LumaTask) async throws {
-        do { try await store.save(draft, to: old) } catch LumaError.conflict {
+    private func saveEdit(_ old: NaviTask) async throws {
+        do { try await store.save(draft, to: old) } catch NaviError.conflict {
             await store.refresh()
-            guard let new = store.tasks.first(where: { $0.id == old.id }) else { throw LumaError.rejected("This task was finished or deleted somewhere else, so your changes can't be saved.") }
-            guard new.version != old.version else { throw LumaError.unreachable }
+            guard let new = store.tasks.first(where: { $0.id == old.id }) else { throw NaviError.rejected("This task was finished or deleted somewhere else, so your changes can't be saved.") }
+            guard new.version != old.version else { throw NaviError.unreachable }
             draft = draft.rebased(from: old, onto: new)
             original = TaskDraft(new)
             task = new
-            throw LumaError.rejected("This task was also changed somewhere else. Your edits are still here, with the other changes added. Check it, then save again.")
+            throw NaviError.rejected("This task was also changed somewhere else. Your edits are still here, with the other changes added. Check it, then save again.")
         }
     }
 }

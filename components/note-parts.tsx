@@ -2,7 +2,7 @@
 import { ChevronRight, Folder, FolderOpen, NotebookPen, Pin, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { NoteSummary } from "../lib/view";
-import { useLuma } from "./provider";
+import { useNavi } from "./provider";
 import { Dialog, Empty } from "./ui";
 
 const inside = (folder: string | null, path: string) => folder === path || !!folder?.startsWith(`${path}/`);
@@ -30,7 +30,7 @@ export function FolderTree({ notes, folder, onPick }: { notes: NoteSummary[]; fo
 }
 
 export function FolderDialog({ folder, onClose, onMoved }: { folder: string; onClose: () => void; onMoved: (to: string | null) => void }) {
-  const { call, attempt } = useLuma();
+  const { call, attempt } = useNavi();
   const [name, setName] = useState(folder), [busy, setBusy] = useState(false);
   const [partly, setPartly] = useState(false); // stopped halfway, so the rest must go to the same place
   const after = useRef<number>(undefined); // trying again goes on from there
@@ -48,7 +48,7 @@ export function FolderDialog({ folder, onClose, onMoved }: { folder: string; onC
 }
 
 export function OrganizeDialog({ note, folders, onClose }: { note: NoteSummary; folders: string[]; onClose: () => void }) {
-  const { call, attempt } = useLuma();
+  const { call, attempt } = useNavi();
   const [folder, setFolder] = useState(note.folder ?? ""), [tags, setTags] = useState(note.tags.join(", "));
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -76,7 +76,7 @@ export function LinkDialog({ notes, onPick, onClose }: { notes: NoteSummary[]; o
 }
 
 export function TrashedNotes() {
-  const { call, attempt, changes, toast } = useLuma();
+  const { call, attempt, changes, toast } = useNavi();
   const [notes, setNotes] = useState<{ list: NoteSummary[]; total: number } | null>(null), [problem, setProblem] = useState<string | null>(null);
   useEffect(() => { let here = true; call<{ notes: NoteSummary[]; total: number }>("notes", { trashed: true, limit: 100 }).then((r) => { if (here) { setNotes({ list: r.notes, total: r.total }); setProblem(null); } }, (e: Error) => { if (here) setProblem(e.message); }); return () => { here = false; }; }, [call, changes]);
   if (problem) return <p className="hint bad" role="alert">{problem}</p>;
@@ -88,6 +88,6 @@ export function TrashedNotes() {
 }
 
 export function PinButton({ note }: { note: NoteSummary }) {
-  const { call, attempt } = useLuma();
+  const { call, attempt } = useNavi();
   return <button className="icon" aria-label="Keep at the top" aria-pressed={note.pinned} onClick={() => void attempt(() => call("updateNote", { id: note.id, pinned: !note.pinned }))}><Pin size={17} fill={note.pinned ? "currentColor" : "none"} /></button>;
 }

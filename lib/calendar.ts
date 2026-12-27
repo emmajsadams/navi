@@ -109,9 +109,9 @@ function zoneLines(timeZone: string, from: string, to: string) {
 
 /** An iCalendar file. Repeating events are rules, not copies, so its size does not depend on how long they go on. */
 export function toICS(name: string, events: FeedEvent[], tasks: FeedTask[], from: string, to: string) {
-  const head = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Luma//Calendar feed//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${escape(name)}`, "REFRESH-INTERVAL;VALUE=DURATION:PT15M", "X-PUBLISHED-TTL:PT15M"];
+  const head = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Navi//Calendar feed//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${escape(name)}`, "REFRESH-INTERVAL;VALUE=DURATION:PT15M", "X-PUBLISHED-TTL:PT15M"];
   const lines: string[] = [], zones = new Map<string, string>();
-  const add = (uid: string, updatedAt: number, fields: string[]) => lines.push("BEGIN:VEVENT", `UID:${uid}@luma`, `DTSTAMP:${utc(new Date(updatedAt))}`, `LAST-MODIFIED:${utc(new Date(updatedAt))}`, ...fields, "END:VEVENT");
+  const add = (uid: string, updatedAt: number, fields: string[]) => lines.push("BEGIN:VEVENT", `UID:${uid}@navi`, `DTSTAMP:${utc(new Date(updatedAt))}`, `LAST-MODIFIED:${utc(new Date(updatedAt))}`, ...fields, "END:VEVENT");
   const once = (e: FeedEvent, o: Span) => {
     if (e.allDay) return [`DTSTART;VALUE=DATE:${compact(o.start)}`, `DTEND;VALUE=DATE:${compact(addDays(o.end, 1))}`];
     const real = instants(o, e.timeZone);

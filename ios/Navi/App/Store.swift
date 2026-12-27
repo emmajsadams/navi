@@ -5,7 +5,7 @@ import Observation
 final class Store {
     static let shared = Store()
 
-    private(set) var tasks: [LumaTask] = []
+    private(set) var tasks: [NaviTask] = []
     private(set) var notes: [NoteSummary] = []
     private(set) var notesTotal = 0
     private(set) var lastSync: Date?
@@ -17,7 +17,7 @@ final class Store {
     /// A change that did not go through. Shown as an alert.
     var failure: String?
     /// The task as it was before completing it, and the version completing gave it.
-    struct Undo: Equatable { var task: LumaTask; var version: Int }
+    struct Undo: Equatable { var task: NaviTask; var version: Int }
     private(set) var undo: Undo?
     var pendingConnection: Connection?
     /// A task to show because its notification was tapped.
@@ -27,14 +27,14 @@ final class Store {
     var isEditing: Bool { !editors.isEmpty }
 
     let isDemo: Bool
-    private var api: LumaAPI?
+    private var api: NaviAPI?
     private var writes = 0
     private var session = 0 // changes on connect and disconnect, so replies from an old connection are ignored
     private var refreshing: Task<Void, Error>?
 
     var isConnected: Bool { api != nil }
 
-    init(api: LumaAPI) { isDemo = true; self.api = api }
+    init(api: NaviAPI) { isDemo = true; self.api = api }
     init() {
         isDemo = CommandLine.arguments.contains("-demo")
         if isDemo { api = DemoAPI(); return }
@@ -61,7 +61,7 @@ final class Store {
         writes += 1; session += 1
         connection = nil; api = nil; tasks = []; notes = []; notesTotal = 0; lastSync = nil; syncProblem = nil; notesProblem = nil; undo = nil; openedTask = nil; reminderCount = 0
     }
-    /// Schedules from the tasks already on the phone, for when Luma can't be reached.
+    /// Schedules from the tasks already on the phone, for when Navi can't be reached.
     func syncReminders() async { if isConnected { reminderCount = await Notifications.shared.sync(tasks) } }
 
     // MARK: Reading
@@ -76,7 +76,7 @@ final class Store {
         let work = Task { [self] in
             defer { refreshing = nil }
             while true {
-                guard let api else { throw LumaError.notConnected }
+                guard let api else { throw NaviError.notConnected }
                 let before = writes
                 let found = try await api.openTasks()
                 // A change made while this was loading would be overwritten by older data, so load again.
@@ -114,7 +114,7 @@ final class Store {
     // MARK: Changing
 
     private func send<T: Decodable>(_ tool: String, _ arguments: [String: JSONValue], as type: T.Type) async throws -> T {
-        guard let api else { throw LumaError.notConnected }
+        guard let api else { throw NaviError.notConnected }
         let started = session
         let answer = try await api.call(tool, arguments, as: type)
         guard started == session else { throw CancellationError() }
@@ -128,11 +128,11 @@ final class Store {
         let report = report ?? { self.failure = $0 }
         do { try await change(); return true }
         catch is CancellationError { return false }
-        catch LumaError.unreachable { report("Can't reach Luma, so this may not have been saved. Check that Tailscale is on and your Mac is awake, then try again."); return false }
+        catch NaviError.unreachable { report("Can't reach Navi, so this may not have been saved. Check that Tailscale is on and your Mac is awake, then try again."); return false }
         catch { report(error.localizedDescription); await refresh(); return false }
     }
 
-    private func apply(_ changed: [LumaTask]) async {
+    private func apply(_ changed: [NaviTask]) async {
         writes += 1
         for task in changed {
             tasks.removeAll { $0.id == task.id }
@@ -141,26 +141,26 @@ final class Store {
         await saved(at: lastSync ?? Date())
     }
     @discardableResult
-    private func update(_ id: String, version: Int, _ changes: [String: JSONValue]) async throws -> LumaTask {
+    private func update(_ id: String, version: Int, _ changes: [String: JSONValue]) async throws -> NaviTask {
         let item = changes.merging(["id": .string(id), "expectedVersion": .int(version)]) { $1 }
-        let changed = try await send("update_tasks", ["updates": .array([.object(item)])], as: [LumaTask].self)
+        let changed = try await send("update_tasks", ["updates": .array([.object(item)])], as: [NaviTask].self)
         await apply(changed)
-        guard let task = changed.first else { throw LumaError.unexpected("update_tasks result") }
+        guard let task = changed.first else { throw NaviError.unexpected("update_tasks result") }
         return task
     }
 
     /// `requestId` stays the same across retries of one form, so trying again never creates a duplicate. If an earlier try did
-    /// get through, Luma answers with that task, and anything typed since is then saved to it.
+    /// get through, Navi answers with that task, and anything typed since is then saved to it.
     func create(_ draft: TaskDraft, requestId: String, isRetry: Bool) async throws {
-        let made = try await send("create_tasks", ["tasks": .array([.object(draft.creation)]), "requestId": .string(requestId)], as: [LumaTask].self)
+        let made = try await send("create_tasks", ["tasks": .array([.object(draft.creation)]), "requestId": .string(requestId)], as: [NaviTask].self)
         await apply(made)
         if isRetry, let task = made.first { try await save(draft, to: task) }
     }
-    func save(_ draft: TaskDraft, to task: LumaTask) async throws {
+    func save(_ draft: TaskDraft, to task: NaviTask) async throws {
         let changes = draft.changes(from: task)
         if !changes.isEmpty { try await update(task.id, version: task.version, changes) }
     }
-    func complete(_ task: LumaTask) async throws {
+    func complete(_ task: NaviTask) async throws {
         let after = try await update(task.id, version: task.version, ["status": .string("done")])
         Notifications.shared.clearFailure(task: task.id)
         offerUndo(Undo(task: task, version: after.version))
@@ -175,10 +175,10 @@ final class Store {
     func undoComplete(_ offer: Undo) async throws {
         undo = nil
         do { try await update(offer.task.id, version: offer.version, ["status": .string(offer.task.status), "dueDate": .optional(offer.task.dueDate), "remindAt": .optional(offer.task.remindAt)]) }
-        catch LumaError.unreachable { offerUndo(offer); throw LumaError.unreachable }
+        catch NaviError.unreachable { offerUndo(offer); throw NaviError.unreachable }
     }
-    func reschedule(_ task: LumaTask, to day: String) async throws { try await update(task.id, version: task.version, ["dueDate": .string(day)]) }
-    func trash(_ task: LumaTask) async throws {
+    func reschedule(_ task: NaviTask, to day: String) async throws { try await update(task.id, version: task.version, ["dueDate": .string(day)]) }
+    func trash(_ task: NaviTask) async throws {
         _ = try await send("trash_item", ["type": .string("task"), "id": .string(task.id)], as: JSONValue.self)
         writes += 1
         tasks.removeAll { $0.id == task.id }
@@ -190,7 +190,7 @@ final class Store {
         try await reload()
         guard let task = tasks.first(where: { $0.id == taskId }) else { return } // already finished or deleted
         guard let remindAt = task.remindAt, keys.contains(ReminderPlan.key(taskId, remindAt)) else {
-            throw LumaError.rejected("The task was changed or already done after this reminder. Open it to check.")
+            throw NaviError.rejected("The task was changed or already done after this reminder. Open it to check.")
         }
         try await complete(task)
     }
@@ -218,7 +218,7 @@ final class Store {
 
 /// The last synced tasks, so the app opens with something to read when the Mac is unreachable.
 private struct Cache: Codable {
-    var tasks: [LumaTask]
+    var tasks: [NaviTask]
     var at: Date
     private static var file: URL { .applicationSupportDirectory.appending(path: "tasks.json") }
 

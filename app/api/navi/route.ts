@@ -9,5 +9,5 @@ export async function POST(request: Request) {
   try {
     const answer = await callBackend(token, await request.text());
     return new Response(await answer.text(), { status: answer.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-  } catch { return Response.json({ error: "Can't reach Luma's database. It may be restarting." }, { status: 502 }); }
+  } catch { return Response.json({ error: "Can't reach Navi's database. It may be restarting." }, { status: 502 }); }
 }

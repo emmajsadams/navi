@@ -9,7 +9,7 @@ is marked delivered. The pure merge eligibility policy is documented in
 ## Trust and approval
 
 Run from the repository root with Python 3.11 (stdlib only), authenticated `gh`,
-and the installed `hermes` CLI. Only emmajsadams/luma issues 10 and 11 authored by
+and the installed `hermes` CLI. Only emmajsadams/navi issues 10 and 11 authored by
 emmajsadams are accepted. Approval is a trusted local owner action, not a GitHub
 label, issue instruction, identity authentication mechanism, or signed attestation.
 Do not accept approval files supplied by contributors. Keep approval and receipt
@@ -33,7 +33,7 @@ The board is explicit, not taken from environment/current-board selection. Outpu
 is an argv array, never a shell command. Title follows `--`; body is one option
 value. Provider/model are pinned to openai-codex/gpt-6-astra, status is blocked,
 workspace is scratch, no assignee is set, runtime is 480 seconds and failure limit
-is one. Completion contract is emmajsadams/luma; that does NOT implement #11's
+is one. Completion contract is emmajsadams/navi; that does NOT implement #11's
 independent review or authorize publication. No inference call occurs in staging.
 
 ## Stage-only apply (requires separate permission to mutate the named board)

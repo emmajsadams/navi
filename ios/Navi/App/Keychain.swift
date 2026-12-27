@@ -3,7 +3,7 @@ import Security
 
 /// Holds the connection. Readable after the first unlock so background sync works, and never leaves this phone in a backup.
 enum Keychain {
-    private static let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.emmajsadams.luma", kSecAttrAccount: "connection"]
+    private static let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.emmajsadams.navi", kSecAttrAccount: "connection"]
 
     static func load() -> Connection? {
         var item: CFTypeRef?
@@ -15,7 +15,7 @@ enum Keychain {
         SecItemDelete(query as CFDictionary)
         let item = query.merging([kSecValueData: try JSONEncoder().encode(connection), kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { $1 }
         let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw LumaError.unexpected("keychain \(status)") }
+        guard status == errSecSuccess else { throw NaviError.unexpected("keychain \(status)") }
     }
     static func clear() { SecItemDelete(query as CFDictionary) }
 }

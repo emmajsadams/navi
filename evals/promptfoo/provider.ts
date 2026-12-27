@@ -1,8 +1,8 @@
 import type { HarnessName } from "../harnesses";
 import { runTrial } from "../trial";
 
-/** Promptfoo runs the matrix and shows results; everything specific to Luma stays outside this folder. */
-export default class LumaTrial {
+/** Promptfoo runs the matrix and shows results; everything specific to Navi stays outside this folder. */
+export default class NaviTrial {
   private config: { start: HarnessName; finish: HarnessName };
   private name: string;
   constructor(options: { id?: string; config: { start: HarnessName; finish: HarnessName } }) {

@@ -24,7 +24,7 @@ struct SettingsView: View {
                         Button(testSent ? "Sent. It arrives in 5 seconds" : "Send a test notification") { Task { testSent = await store.attempt { try await Notifications.shared.sendTest() } } }.disabled(testSent)
                     }
                 } header: { Text("Reminders") } footer: {
-                    Text("A reminder made on another device reaches this phone when Luma next syncs: when you open the app, or when iOS lets it refresh in the background. After that it goes off even without a connection.")
+                    Text("A reminder made on another device reaches this phone when Navi next syncs: when you open the app, or when iOS lets it refresh in the background. After that it goes off even without a connection.")
                 }
                 Section("Connection") {
                     LabeledContent("Server", value: store.isDemo ? "Sample data" : store.connection?.url.host() ?? "")
@@ -36,7 +36,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .confirmationDialog("Disconnect this phone?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
                 Button("Disconnect", role: .destructive) { store.disconnect() }
-            } message: { Text("This removes the saved tasks, reminders and access token from this phone. Your data on the Mac stays. To cancel the token itself, run pnpm luma:token revoke on the Mac.") }
+            } message: { Text("This removes the saved tasks, reminders and access token from this phone. Your data on the Mac stays. To cancel the token itself, run pnpm navi:token revoke on the Mac.") }
             .task(id: phase) { await check(); await store.syncReminders() }
         }
     }
@@ -54,20 +54,20 @@ struct ConnectView: View {
             Section {
                 VStack(alignment: .leading, spacing: 14) {
                     Image(systemName: "moon.stars.fill").font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
-                    Text("Connect to your Luma").font(.title2.bold())
+                    Text("Connect to your Navi").font(.title2.bold())
                     step(1, "Install Tailscale on this phone and turn it on.")
-                    step(2, "On the Mac that runs Luma, run:")
-                    Text("pnpm luma:token pair iphone").font(.callout.monospaced()).textSelection(.enabled).padding(.leading, 28)
+                    step(2, "On the Mac that runs Navi, run:")
+                    Text("pnpm navi:token pair iphone").font(.callout.monospaced()).textSelection(.enabled).padding(.leading, 28)
                     step(3, "Point this phone's Camera at the code it prints.")
                 }.padding(.vertical, 8)
             }
             Section("Or enter it by hand") {
                 TextField("https://…/mcp", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("Token (luma_…)", text: $token).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("Token (navi_…)", text: $token).textInputAutocapitalization(.never).autocorrectionDisabled()
                 if connecting { ProgressView() } else { Button("Connect", action: connect).disabled(Connection(address: address, token: token) == nil) }
             }
         }
-        .navigationTitle("Luma")
+        .navigationTitle("Navi")
     }
     private func step(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) { Text("\(n).").bold().frame(width: 20, alignment: .leading); Text(text) }

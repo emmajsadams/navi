@@ -6,13 +6,13 @@ import { sha256 } from "../../lib/token";
 import { expect, test as base } from "./fixtures";
 
 // These tests write to the backend they find, so they must never find the one in daily use.
-if (localSite() !== "http://127.0.0.1:3311") throw new Error("Browser tests need a throwaway backend. In a separate checkout, run: LUMA_PORT=3310 pnpm luma:setup");
+if (localSite() !== "http://127.0.0.1:3311") throw new Error("Browser tests need a throwaway backend. In a separate checkout, run: NAVI_PORT=3310 pnpm navi:setup");
 
 /** Each test gets its own throwaway owner in the real local backend, and an API client acting as another device. */
 const test = base.extend<{ device: { token: string; call: <T>(fn: string, args?: object) => Promise<T> } }>({
   baseURL: "http://127.0.0.1:3101",
   device: async ({}, provide) => {
-    const token = `luma_${randomBytes(32).toString("base64url")}`;
+    const token = `navi_${randomBytes(32).toString("base64url")}`;
     await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(token), subject: `eval-${randomUUID()}`, name: "e2e", timeZone: "America/Los_Angeles" }));
     await provide({ token, call: async (fn, args = {}) => {
       const answer = await fetch("http://127.0.0.1:3311/app", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ fn, args }) });
@@ -23,7 +23,7 @@ const test = base.extend<{ device: { token: string; call: <T>(fn: string, args?:
   },
   page: async ({ page, device }, provide) => {
     await page.goto(`/sign-in#${device.token}`);
-    await expect(page).not.toHaveURL(/luma_/); // the token leaves the address bar
+    await expect(page).not.toHaveURL(/navi_/); // the token leaves the address bar
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.locator(".today-head")).toBeVisible();
     await provide(page);
@@ -92,7 +92,7 @@ test("notes save themselves, and a clash asks instead of overwriting", async ({ 
 
   await page.getByRole("button", { name: "Edit" }).click();
   let theirs = false;
-  await page.route("**/api/luma", async (route) => {
+  await page.route("**/api/navi", async (route) => {
     if (theirs || !route.request().postData()?.includes("updateNote")) return route.continue();
     theirs = true;
     await device.call("updateNote", { id, body: "Theirs" }); // lands just before ours
@@ -253,7 +253,7 @@ test.describe("a folder move that stops halfway", () => {
   test("goes on to the same place", async ({ page, device }) => {
     await device.call("createNote", { title: "Kept", body: "", folder: "Old" });
     let step = 0;
-    await page.route("**/api/luma", async (route) => {
+    await page.route("**/api/navi", async (route) => {
       if (!route.request().postData()?.includes("moveFolder")) return route.fallback();
       if (++step === 1) return route.fulfill({ contentType: "application/json", body: JSON.stringify({ value: { moved: 200, more: true, after: 1 } }) });
       if (step === 2) return route.fulfill({ status: 502, contentType: "application/json", body: '{"error":"Down"}' });
@@ -280,19 +280,19 @@ test.describe("offline", () => {
   const { id } = await device.call<{ id: string }>("createNote", { title: "Draft", body: "One" });
   await page.goto(`/notes?id=${id}`);
   await page.getByRole("button", { name: "Edit" }).click();
-  await page.route("**/api/luma", (route) => route.fulfill({ status: 502, contentType: "application/json", body: '{"error":"Down"}' }));
+  await page.route("**/api/navi", (route) => route.fulfill({ status: 502, contentType: "application/json", body: '{"error":"Down"}' }));
   await page.getByLabel("Note text").fill("One and two");
   await expect(page.locator(".save-state")).toHaveText("Not saved yet");
   await page.getByRole("link", { name: "Calendar" }).click();
   await expect(page.getByText("Changes to “Draft” aren’t saved yet")).toBeVisible();
-  await page.unroute("**/api/luma");
+  await page.unroute("**/api/navi");
   // Without opening the note again.
   await expect.poll(async () => (await device.call<{ body: string }>("note", { id })).body, { timeout: 15_000 }).toBe("One and two");
   await expect(page.getByText("aren’t saved yet")).toHaveCount(0);
   });
   test("text left in a closed tab is there when the note opens in a new one", async ({ page, device, context }) => {
     const { id } = await device.call<{ id: string }>("createNote", { title: "Essay", body: "One" });
-    const down = (p: typeof page) => p.route("**/api/luma", (route) => (route.request().postData()?.includes("updateNote") ? route.fulfill({ status: 502, contentType: "application/json", body: '{"error":"Down"}' }) : route.continue()));
+    const down = (p: typeof page) => p.route("**/api/navi", (route) => (route.request().postData()?.includes("updateNote") ? route.fulfill({ status: 502, contentType: "application/json", body: '{"error":"Down"}' }) : route.continue()));
     const closing = await context.newPage();
     await down(closing); await down(page);
     await closing.goto(`/notes?id=${id}`);
@@ -302,14 +302,14 @@ test.describe("offline", () => {
     await closing.close();
     await page.goto(`/notes?id=${id}`);
     await expect(page.locator(".prose")).toContainText("An hour of writing");
-    await page.unroute("**/api/luma");
+    await page.unroute("**/api/navi");
     await expect(page.locator(".save-state")).toHaveText("Saved", { timeout: 12_000 });
     expect((await device.call<{ body: string }>("note", { id })).body).toBe("One. An hour of writing");
   });
   test("signing out discards unsaved text in other tabs too", async ({ page, device, context }) => {
     const { id } = await device.call<{ id: string }>("createNote", { title: "Diary", body: "One" });
     const other = await context.newPage();
-    await other.route("**/api/luma", (route) => (route.request().postData()?.includes("updateNote") ? route.fulfill({ status: 502, contentType: "application/json", body: '{"error":"Down"}' }) : route.continue()));
+    await other.route("**/api/navi", (route) => (route.request().postData()?.includes("updateNote") ? route.fulfill({ status: 502, contentType: "application/json", body: '{"error":"Down"}' }) : route.continue()));
     await other.goto(`/notes?id=${id}`);
     await other.getByRole("button", { name: "Edit" }).click();
     await other.getByLabel("Note text").fill("One. Not for keeping");
@@ -319,7 +319,7 @@ test.describe("offline", () => {
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page).toHaveURL(/sign-in/);
     await expect(other).toHaveURL(/sign-in/);
-    expect(await other.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("luma:unsaved")))).toEqual([]);
+    expect(await other.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("navi:unsaved")))).toEqual([]);
   });
   test("typing waits while a trashed note is saved as a new one", async ({ page, device }) => {
     const { id } = await device.call<{ id: string }>("createNote", { title: "Plan", body: "One" });
@@ -329,7 +329,7 @@ test.describe("offline", () => {
     await page.getByLabel("Note text").fill("One mine");
     let go = () => {};
     const held = new Promise<void>((done) => { go = done; });
-    await page.route("**/api/luma", async (route) => { if (route.request().postData()?.includes("createNote")) await held; await route.continue(); });
+    await page.route("**/api/navi", async (route) => { if (route.request().postData()?.includes("createNote")) await held; await route.continue(); });
     await page.getByRole("button", { name: "Save as a new note" }).click();
     await expect(page.getByLabel("Note text")).not.toBeEditable();
     go();
@@ -338,11 +338,11 @@ test.describe("offline", () => {
   });
   test("events load again by themselves after a failure", async ({ page, device }) => {
     await device.call("createEvents", { timeZone: "America/Los_Angeles", events: [{ title: "Matinee", start: `${today()}T14:00` }] });
-    await page.route("**/api/luma", (route) => (route.request().postData()?.includes('"events"') ? route.fulfill({ status: 502, contentType: "application/json", body: '{"error":"Down"}' }) : route.continue()));
+    await page.route("**/api/navi", (route) => (route.request().postData()?.includes('"events"') ? route.fulfill({ status: 502, contentType: "application/json", body: '{"error":"Down"}' }) : route.continue()));
     await page.goto("/calendar");
     await expect(page.getByText("Couldn’t load your events")).toBeVisible();
     await expect(page.getByText("Nothing planned")).toHaveCount(0);
-    await page.unroute("**/api/luma");
+    await page.unroute("**/api/navi");
     await expect(page.locator(".agenda").getByText("Matinee")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText("Couldn’t load your events")).toHaveCount(0);
   });
@@ -354,10 +354,10 @@ test.describe("signed out while writing", () => {
     const { id } = await device.call<{ id: string }>("createNote", { title: "Letter", body: "Dear" });
     await page.goto(`/notes?id=${id}`);
     await page.getByRole("button", { name: "Edit" }).click();
-    await page.route("**/api/luma", (route) => route.fulfill({ status: 401, contentType: "application/json", body: '{"error":"Signed out"}' }));
+    await page.route("**/api/navi", (route) => route.fulfill({ status: 401, contentType: "application/json", body: '{"error":"Signed out"}' }));
     await page.getByLabel("Note text").fill("Dear Rei");
     await expect(page).toHaveURL(/sign-in/);
-    await page.unroute("**/api/luma");
+    await page.unroute("**/api/navi");
     await page.goto(`/sign-in#${device.token}`);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect.poll(async () => (await device.call<{ body: string }>("note", { id })).body, { timeout: 15_000 }).toBe("Dear Rei");
@@ -440,9 +440,9 @@ test("calendar: add an event, see it in the private feed, turn the feed off", as
 });
 
 test("signing out and foreign requests are refused", async ({ page, device, playwright }) => {
-  const outside = await playwright.request.newContext({ baseURL: "http://127.0.0.1:3101", extraHTTPHeaders: { cookie: `luma_session=${device.token}` } });
-  expect((await outside.post("/api/luma", { data: { fn: "snapshot" }, headers: { origin: "https://evil.test" } })).status()).toBe(403);
-  expect((await outside.post("/api/luma", { data: { fn: "snapshot" }, headers: { origin: "http://127.0.0.1:3101" } })).status()).toBe(200);
+  const outside = await playwright.request.newContext({ baseURL: "http://127.0.0.1:3101", extraHTTPHeaders: { cookie: `navi_session=${device.token}` } });
+  expect((await outside.post("/api/navi", { data: { fn: "snapshot" }, headers: { origin: "https://evil.test" } })).status()).toBe(403);
+  expect((await outside.post("/api/navi", { data: { fn: "snapshot" }, headers: { origin: "http://127.0.0.1:3101" } })).status()).toBe(200);
   expect(await page.evaluate(() => document.cookie)).toBe("");
   await page.goto("/settings");
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -453,7 +453,7 @@ test("signing out and foreign requests are refused", async ({ page, device, play
   // The link works in the tab that asked for it, where only the part after the # changes.
   await expect(page.getByLabel("Or paste an access token")).toBeVisible();
   await page.evaluate((token) => { location.hash = token; }, device.token);
-  await expect(page).not.toHaveURL(/luma_/);
+  await expect(page).not.toHaveURL(/navi_/);
   await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
 });
 
@@ -495,4 +495,37 @@ test("looks right with a full day", async ({ page, device }) => {
     if (test.info().project.name === "mobile") await page.locator(".places summary").click();
     await page.getByRole("button", { name: "Open Travel" }).click(); await shot(`${theme}-note-list`);
   }
+});
+
+test("a browser that signed in when the app was called Luma stays signed in and keeps its unsaved text", async ({ browser }) => {
+  const token = `luma_${randomBytes(32).toString("base64url")}`, call = async (fn: string, args: object) => (await (await fetch("http://127.0.0.1:3311/app", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ fn, args }) })).json()).value;
+  await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(token), subject: `eval-${randomUUID()}`, name: "old", timeZone: "America/Los_Angeles" }));
+  const { id } = await call("createNote", { title: "Plan", body: "Saved" }), base = await call("note", { id });
+  const context = await browser.newContext({ baseURL: "http://127.0.0.1:3101" });
+  await context.addCookies([{ name: "luma_session", value: token, url: "http://127.0.0.1:3101", httpOnly: true, sameSite: "Lax" }]);
+  await context.addInitScript(([id, base]) => {
+    if (localStorage.getItem("seeded")) return;
+    localStorage.setItem("seeded", "1");
+    localStorage.setItem(`luma:unsaved:gone:${id}`, JSON.stringify({ base, title: "Plan", body: "Typed before the rename", at: 1 }));
+  }, [id, base] as const);
+  const page = await context.newPage();
+  await page.goto("/tasks");
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect.poll(async () => (await call("note", { id })).body).toBe("Typed before the rename");
+  expect((await context.cookies()).map((c) => c.name)).toEqual(["navi_session"]);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("unsaved")))).toEqual([]);
+
+  // Signing in from a link while the old cookie is still there must not leave it behind to undo signing out.
+  await context.clearCookies();
+  await context.addCookies([{ name: "luma_session", value: token, url: "http://127.0.0.1:3101", httpOnly: true, sameSite: "Lax" }]);
+  await page.goto(`/sign-in#${token}`);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator(".today-head")).toBeVisible();
+  expect((await context.cookies()).map((c) => c.name)).toEqual(["navi_session"]);
+  await context.addCookies([{ name: "luma_session", value: token, url: "http://127.0.0.1:3101", httpOnly: true, sameSite: "Lax" }]);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/sign-in/);
+  expect(await context.cookies()).toEqual([]);
+  await context.close();
 });

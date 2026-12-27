@@ -13,5 +13,5 @@ export async function POST(request: Request) {
       authorization: `Bearer ${token}`, "content-type": request.headers.get("content-type") || "application/octet-stream", "x-file-name": request.headers.get("x-file-name") ?? "file",
     } });
     return new Response(await answer.text(), { status: answer.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-  } catch { return Response.json({ error: "Can't reach Luma's database. It may be restarting." }, { status: 502 }); }
+  } catch { return Response.json({ error: "Can't reach Navi's database. It may be restarting." }, { status: 502 }); }
 }

@@ -58,7 +58,7 @@ export const get = query({ args: { id: v.string() }, handler: async (ctx, { id }
   const cards = await ctx.db.query("noteCards").withIndex("by_owner", (q) => q.eq("owner", owner).eq("trashedAt", undefined)).take(5000);
   return { ...summary(note), preview: undefined, body: note.body, linkedFrom: cards.filter((c) => c.noteId !== note._id && c.links?.includes(note._id)).map((c) => ({ id: c.noteId, title: c.title })) };
 }});
-/** "Work / Luma/" and "Work/Luma" are the same folder. */
+/** "Work / Navi/" and "Work/Navi" are the same folder. */
 export const tidyFolder = (value: string) => value.split("/").map((part) => part.trim()).filter(Boolean).join("/");
 const folderPath = (value: string) => text(tidyFolder(value), "Folder", 300);
 export const create = mutation({

@@ -9,7 +9,7 @@ import remarkGfm from "remark-gfm";
 import { drafts, editing, inTurn, push } from "../lib/drafts";
 import type { Note, NoteSummary } from "../lib/view";
 import { FolderDialog, foldersOf, FolderTree, inFolder, LinkDialog, OrganizeDialog, PinButton, TrashedNotes } from "./note-parts";
-import { CallError, useLuma } from "./provider";
+import { CallError, useNavi } from "./provider";
 import { Loading } from "./tasks";
 import { Empty } from "./ui";
 
@@ -27,7 +27,7 @@ function follow(at: number, old: string, now: string) {
 const followAll = (places: Set<{ at: number }>, old: string, now: string) => { for (const place of places) place.at = follow(place.at, old, now); };
 
 export function NotesPage() {
-  const { data, call, attempt, today } = useLuma();
+  const { data, call, attempt, today } = useNavi();
   const router = useRouter(), openId = useSearchParams().get("id");
   const [search, setSearch] = useState("");
   const [found, setFound] = useState<{ text: string; ids: Set<string>; partial: boolean } | null>(null);
@@ -83,7 +83,7 @@ export function NotesPage() {
 
 type Status = "saved" | "typing" | "saving" | "failed";
 function NoteEditor({ id, onClose }: { id: string; onClose: () => void }) {
-  const { call, attempt, toast, data } = useLuma();
+  const { call, attempt, toast, data } = useNavi();
   const router = useRouter();
   const params = useSearchParams(), isNew = params.get("new") === "1";
   const [title, setTitle] = useState("");
@@ -217,7 +217,7 @@ function NoteEditor({ id, onClose }: { id: string; onClose: () => void }) {
         while (composing.current && !state.current.left) await new Promise((done) => setTimeout(done, 100)); // or the word would be typed twice
         if (state.current.left || state.current.blocked) throw new Error(`${file.name} was not added, because the note was closed or changed first.`);
         place(`${value.type.startsWith("image/") ? "!" : ""}[${words(value.name)}](/files/${value.id})\n`, spot.at);
-      } catch (error) { toast(error instanceof TypeError ? "Can’t reach Luma, so the file was not added." : (error as Error).message, { bad: true }); }
+      } catch (error) { toast(error instanceof TypeError ? "Can’t reach Navi, so the file was not added." : (error as Error).message, { bad: true }); }
       finally { setAdding((n) => n - 1); }
     }
     places.current.delete(spot);
@@ -263,7 +263,7 @@ function NoteEditor({ id, onClose }: { id: string; onClose: () => void }) {
   </article>;
 }
 
-/** A picture kept in Luma. Some kinds, such as HEIC, only show in Safari; elsewhere it becomes a link to download. */
+/** A picture kept in Navi. Some kinds, such as HEIC, only show in Safari; elsewhere it becomes a link to download. */
 function Picture({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
   // eslint-disable-next-line @next/next/no-img-element -- private, so it can't go through the image optimizer

@@ -1,15 +1,15 @@
 import { execFile, spawn, type SpawnOptions } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { exportJWK, exportPKCS8, generateKeyPair } from "jose";
+import { exportJWK, exportPKCS8, generateKeyPair, importPKCS8, type JWK } from "jose";
 import { signOwner } from "../token";
 
 /** Local-only runtime: a loopback Convex backend plus a key pair that signs tokens for it. */
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const dir = join(root, ".luma");
+const dir = join(root, ".navi");
 const keyFile = join(dir, "signing-key.pem");
 const run = promisify(execFile);
 const convexBin = join(root, "node_modules/.bin/convex");
@@ -19,20 +19,20 @@ const convex = (...args: string[]) => run(convexBin, args, { cwd: root, env, max
 export function localUrl() {
   const file = join(root, ".env.local");
   const url = existsSync(file) ? /^NEXT_PUBLIC_CONVEX_URL=(\S+)/m.exec(readFileSync(file, "utf8"))?.[1] : undefined;
-  if (!url) throw new Error("Luma is not set up on this machine. Run `pnpm luma:setup` in the luma repo.");
+  if (!url) throw new Error("Navi is not set up on this machine. Run `pnpm navi:setup` in the navi repo.");
   // A locally signed token must never be offered to a remote deployment.
   if (!["127.0.0.1", "localhost"].includes(new URL(url).hostname)) throw new Error(`Refusing to use local auth with a non-local Convex URL: ${url}`);
   return url;
 }
 export async function localToken(subject: string) {
-  if (!existsSync(keyFile)) throw new Error("Missing local signing key. Run `pnpm luma:setup` in the luma repo.");
+  if (!existsSync(keyFile)) throw new Error("Missing local signing key. Run `pnpm navi:setup` in the navi repo.");
   return signOwner(readFileSync(keyFile, "utf8"), subject);
 }
 const up = async (url: string) => fetch(`${url}/version`, { signal: AbortSignal.timeout(1000) }).then((r) => r.ok, () => false);
 
 export type Agent = "backend" | "backup" | "web";
 export const WEB_PORT = 3120;
-export const agentLabel = (name: Agent) => `dev.luma.${name}`;
+export const agentLabel = (name: Agent) => `dev.navi.${name}`;
 export const agentFile = (name: Agent) => join(homedir(), "Library/LaunchAgents", `${agentLabel(name)}.plist`);
 
 const state = join(root, ".convex/local/default");
@@ -44,7 +44,7 @@ export const localSite = () => `http://127.0.0.1:${config().ports.site}`;
 export function startBackend(options: SpawnOptions) {
   const c = config();
   const binary = join(homedir(), ".cache/convex/binaries", c.backendVersion, "convex-local-backend");
-  if (!existsSync(binary)) throw new Error("The Convex local backend is missing. Run `pnpm luma:setup`.");
+  if (!existsSync(binary)) throw new Error("The Convex local backend is missing. Run `pnpm navi:setup`.");
   return spawn(binary, [
     "--interface", "127.0.0.1", "--port", String(c.ports.cloud), "--site-proxy-port", String(c.ports.site),
     "--instance-name", c.deploymentName, "--instance-secret", c.instanceSecret, "--disable-beacon",
@@ -76,7 +76,24 @@ export async function ensureBackend() {
     await new Promise((done) => setTimeout(done, 500));
     if (await up(url)) return url;
   }
-  throw new Error(`Luma's local backend did not start. See ${join(dir, "backend.log")}`);
+  throw new Error(`Navi's local backend did not start. See ${join(dir, "backend.log")}`);
+}
+
+/** Stops whichever copy of the backend holds this checkout's port, even one started from a folder that has since moved. */
+export async function stopBackend() {
+  const { cloud } = config().ports;
+  const holder = async () => (await run("/usr/sbin/lsof", ["-nP", "-t", `-iTCP:${cloud}`, "-sTCP:LISTEN"]).catch(() => ({ stdout: "" }))).stdout.trim();
+  for (let i = 0; i < 40; i++) {
+    const pid = await holder();
+    if (!pid) return;
+    if (i === 0) {
+      const command = (await run("/bin/ps", ["-o", "comm=", "-p", pid]).catch(() => ({ stdout: "" }))).stdout;
+      if (!command.includes("convex-local-backend")) throw new Error(`Port ${cloud} is used by another program, so nothing was stopped.`);
+      process.kill(Number(pid), "SIGTERM");
+    }
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  throw new Error(`The backend on port ${cloud} did not stop.`);
 }
 
 const liveFile = join(dir, "web-live");
@@ -96,29 +113,60 @@ export async function buildWeb() {
 export function startWeb(options: SpawnOptions) {
   writeFileSync(servingFile, live());
   return spawn(join(root, "node_modules/.bin/next"), ["start", "--hostname", "127.0.0.1", "--port", String(WEB_PORT)],
-    { cwd: root, ...options, env: { ...process.env, LUMA_SITE_URL: localSite(), LUMA_DIST: live() || ".next" } });
+    { cwd: root, ...options, env: { ...process.env, NAVI_SITE_URL: localSite(), NAVI_DIST: live() || ".next" } });
 }
 
+const jwksOf = (key: JWK) => `data:application/json;base64,${Buffer.from(JSON.stringify({ keys: [{ ...key, kid: "navi", alg: "ES256", use: "sig" }] })).toString("base64")}`;
 export async function newKey() {
   const { privateKey, publicKey } = await generateKeyPair("ES256", { extractable: true });
-  const jwks = JSON.stringify({ keys: [{ ...(await exportJWK(publicKey)), kid: "luma", alg: "ES256", use: "sig" }] });
-  return { pem: await exportPKCS8(privateKey), jwks: `data:application/json;base64,${Buffer.from(jwks).toString("base64")}` };
+  return { pem: await exportPKCS8(privateKey), jwks: jwksOf(await exportJWK(publicKey)) };
+}
+/** The public half of a stored key, ready for Convex. */
+export async function jwksFrom(pem: string) {
+  const { kty, crv, x, y } = await exportJWK(await importPKCS8(pem, "ES256", { extractable: true }));
+  return jwksOf({ kty, crv, x, y });
+}
+/** Data, or a restored backup, from when this was Luma. Convex limits writes per second, so it waits and goes on. */
+async function renameOwners() {
+  for (let waits = 0; ;) {
+    try { if (Number(await admin("run", "maintenance:renameOwners")) === 0) return; waits = 0; } catch (error) {
+      if (!String((error as { stderr?: string }).stderr).includes("TooManyWrites") || ++waits > 30) throw error;
+      await new Promise((done) => setTimeout(done, 1000));
+    }
+  }
+}
+const setKey = async (pem: string, jwks: string) => {
+  await admin("env", "set", "NAVI_JWKS", jwks);
+  await admin("env", "set", "NAVI_SIGNING_KEY", Buffer.from(pem).toString("base64"));
+};
+/** One time, for a checkout set up when this was Luma: keeps its key and database. Safe to run again if it stopped partway. */
+export async function moveFromLuma(saveFirst: () => Promise<unknown>) {
+  const old = join(root, ".luma"), oldKey = existsSync(join(old, "signing-key.pem")); // without a key it is only leftover logs
+  if (oldKey && existsSync(dir)) throw new Error("There is both a Luma and a Navi setup here, so nothing was changed.");
+  if (oldKey) renameSync(old, dir);
+  if (!existsSync(keyFile)) throw new Error("There is no Luma setup here to move.");
+  await ensureBackend();
+  await saveFirst();
+  const pem = readFileSync(keyFile, "utf8");
+  await setKey(pem, await jwksFrom(pem));
+  await setup();
+  const set = await admin("env", "list");
+  for (const name of ["LUMA_JWKS", "LUMA_SIGNING_KEY"]) if (set.includes(`${name}=`)) await admin("env", "remove", name);
 }
 
 export async function setup() {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (!existsSync(join(root, ".env.local"))) {
     // The first push fails because auth variables are not set yet; it still creates the deployment.
-    // LUMA_PORT keeps a second checkout away from the ports of the one in use.
-    const port = Number(process.env.LUMA_PORT ?? 3210);
+    // NAVI_PORT keeps a second checkout away from the ports of the one in use.
+    const port = Number(process.env.NAVI_PORT ?? 3210);
     await convex("dev", "--once", "--typecheck", "disable", "--codegen", "disable", "--local-cloud-port", String(port), "--local-site-port", String(port + 1)).catch(() => {});
   }
   const url = await ensureBackend();
   if (!existsSync(keyFile)) {
     const { pem, jwks } = await newKey();
     await admin("env", "set", "CLERK_JWT_ISSUER_DOMAIN", "none");
-    await admin("env", "set", "LUMA_JWKS", jwks);
-    await admin("env", "set", "LUMA_SIGNING_KEY", Buffer.from(pem).toString("base64"));
+    await setKey(pem, jwks);
     writeFileSync(keyFile, pem, { mode: 0o600 }); // last, so a failed setup can be rerun
   }
   await admin("dev", "--once", "--typecheck", "disable");
@@ -126,5 +174,6 @@ export async function setup() {
     cursor = JSON.parse((await admin("run", "maintenance:fillNoteCards", JSON.stringify({ cursor }))) || "null") as string | null; // the CLI prints nothing for null
     if (cursor === null) break;
   }
+  await renameOwners();
   return url;
 }
