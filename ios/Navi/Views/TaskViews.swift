@@ -65,7 +65,7 @@ struct BrowseView: View {
             }
             // Side by side, the list on the right already has these.
             .modifier(TaskChrome(title: "Tasks", add: width == .regular ? nil : { adding = NewTask(draft: TaskDraft()) }))
-            .searchable(text: $search, prompt: "Search open tasks")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: width == .regular ? .always : .automatic), prompt: "Search open tasks")
         } detail: { open in
             let filter = open ?? .all
             let tasks = store.tasks.filter(filter.includes).sorted(by: NaviTask.dueFirst)

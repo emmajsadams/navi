@@ -74,6 +74,34 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Send the invoice"].exists)
     }
 
+    /// Coming back to a note, or folding the phone, loads it again. That failing is not something the person did.
+    @MainActor func testAnOpenNoteStaysQuietWhenNaviCannotBeReached() throws {
+        start("-demo", "-lose-connection")
+        tab("Notes").tap()
+        XCTAssertTrue(app.staticTexts["Trip ideas"].waitForExistence(timeout: 20))
+        app.staticTexts["Trip ideas"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
+        tab("Tasks").tap()
+        tab("Notes").tap()
+        let alert = app.alerts["That didn't work"]
+        XCTAssertFalse(alert.waitForExistence(timeout: 3), "after changing tabs")
+        XCTAssertTrue(app.staticTexts["Lighthouse walk"].exists)
+
+        app.buttons["Edit"].tap()
+        let text = app.textViews["Note text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap(); text.typeText("Saved anyway ")
+        typed("Saved anyway", in: text)
+        if (try? fold(to: 180)) != nil { try fold(to: 0) } // where it can
+        app.buttons["Save"].tap()
+        XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(alert.waitForExistence(timeout: 3), "after a save that worked")
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.95)))
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), "Pulling to refresh was asked for, so it says why it failed")
+        alert.buttons["OK"].tap()
+    }
+
     /// Tapping a notification goes through the same gate, and cannot be done from here.
     @MainActor func testNothingInterruptsAnOpenEditor() {
         start("-demo")
@@ -162,6 +190,33 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Errands"].waitForExistence(timeout: 5), "There is a way back to the projects")
         tab("Today").tap(); shot("duo-7-today-closed")
         try fold(to: 180); shot("duo-8-today-open")
+    }
+    /// Search has to fit in the narrow list beside what is open.
+    @MainActor func testSearchFitsWhenTheDuoIsOpen() throws {
+        try fold(to: 180)
+        defer { try? fold(to: 0) }
+        start("-demo")
+        for (place, words, found) in [("Notes", "ferns", "No Results"), ("Tasks", "stars", "No Results"), ("Notes", "Sage", "Paint colors")] {
+            tab(place).tap()
+            let field = app.searchFields.firstMatch
+            if !field.waitForExistence(timeout: 5) { app.buttons["Search"].firstMatch.tap() }
+            XCTAssertTrue(field.waitForExistence(timeout: 5), place)
+            shot("duo-search-\(place)")
+            XCTAssertGreaterThanOrEqual(field.frame.minX, 0, place)
+            XCTAssertTrue(field.isHittable, place)
+            field.tap()
+            if place == "Notes", let old = field.value as? String, old == "ferns" { app.buttons["Clear text"].firstMatch.tap() }
+            field.typeText(words)
+            typed(words, in: field)
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", found)).firstMatch.waitForExistence(timeout: 5), words)
+        }
+        app.staticTexts["Paint colors"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Sage for the kitchen")).firstMatch.waitForExistence(timeout: 5))
+        shot("duo-search-open-note")
+        try fold(to: 0)
+        goBack()
+        XCTAssertTrue(app.staticTexts["Paint colors"].waitForExistence(timeout: 5), "Back to what was found")
+        shot("duo-search-closed")
     }
     /// In degrees; 180 is open. By name, because older versions of Xcode that also build this don't have the hinge.
     @MainActor private func fold(to angle: Double) throws {

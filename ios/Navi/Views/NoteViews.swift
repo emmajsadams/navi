@@ -4,6 +4,7 @@ import SwiftUI
 /// What is open and being edited is kept here, above both, because the columns are rebuilt when the phone folds.
 struct NotesView: View {
     @Environment(Store.self) private var store
+    @Environment(\.horizontalSizeClass) private var width
     @State private var search = ""
     @State private var openID: String?
     @State private var opened: NoteSummary? // stays after closing, so the note is still there while it slides away
@@ -32,7 +33,7 @@ struct NotesView: View {
                 }
             }
             .navigationTitle("Notes")
-            .searchable(text: $search, prompt: "Search notes")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: width == .regular ? .always : .automatic), prompt: "Search notes")
             .task(id: search) {
                 if !search.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
                 if !Task.isCancelled { await store.loadNotes(matching: search) }
@@ -67,13 +68,18 @@ private struct NoteView: View {
         }
         .navigationTitle(note?.title ?? summary.title)
         .toolbar { Button("Edit") { if let note { edit(note) } }.disabled(note == nil) }
-        .task(load).refreshable(action: load)
+        .task { await load() }.refreshable { await load(asked: true) }
     }
-    @Sendable private func load() async {
+    /// Also runs on coming back to this screen and when the phone folds. Failing then is reported only if there is nothing to show.
+    private func load(asked: Bool = false) async {
         do {
             let latest = try await store.note(summary.id)
-            if !Task.isCancelled { note = latest; problem = nil } // another note may be open by now
-        } catch is CancellationError {} catch { if note == nil { problem = error.localizedDescription } else { store.failure = error.localizedDescription } }
+            guard !Task.isCancelled else { return } // another note may be open by now
+            if latest.version >= note?.version ?? 0 { note = latest } // or it was saved while this was loading
+            problem = nil
+        } catch is CancellationError {} catch {
+            if note == nil { problem = error.localizedDescription } else if asked { store.failure = error.localizedDescription }
+        }
     }
 }
 
