@@ -148,7 +148,7 @@ export function TaskDialog({ task }: { task: Task }) {
       <label>Project<input list="projects" value={draft.project ?? ""} maxLength={200} onChange={(e) => set({ project: e.target.value || null })} /><datalist id="projects">{[...new Set(data?.tasks.flatMap((t) => t.project ?? []))].map((p) => <option key={p} value={p} />)}</datalist></label>
       <div className="quick-dates wide">{[["Today", today], ["Tomorrow", addDays(today, 1)], ["Next week", addDays(today, 7)]].map(([label, day]) => <button type="button" key={label} aria-pressed={draft.dueDate === day} onClick={() => setDue(day)}>{label}</button>)}</div>
       <footer className="wide">
-        <button type="button" className="danger" onClick={async () => { if (await attempt(() => call("setTrashed", { type: "task", id: task.id, trashed: true }))) { openTask(null); toast(`Moved to trash: ${task.title}`, { action: { label: "Undo", run: () => void attempt(() => call("setTrashed", { type: "task", id: task.id, trashed: false })) } }); } }}><Trash2 size={16} />Trash</button>
+        <button type="button" onClick={async () => { if (await attempt(() => call("setTrashed", { type: "task", id: task.id, trashed: true }))) { openTask(null); toast(`Moved to trash: ${task.title}`, { action: { label: "Undo", run: () => void attempt(() => call("setTrashed", { type: "task", id: task.id, trashed: false })) } }); } }}><Trash2 size={16} />Trash</button>
         <button className="primary" disabled={saving || !changed.length || !draft.title.trim()}>{saving ? "Saving…" : "Save"}</button>
       </footer>
     </form>
