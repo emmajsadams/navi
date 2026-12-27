@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { adminEmail } from "../lib/account";
+import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 
 // Internal: reachable only from Navi's own server code and the deployment owner's CLI.
@@ -30,26 +31,44 @@ export const authenticate = internalMutation({
     if (!token || token.revokedAt !== undefined) return null;
     const now = Date.now();
     if (token.expiresAt !== undefined && token.expiresAt <= now) return null;
-    if (token.account !== undefined && token.account !== adminEmail()) return null;
+    if (token.account !== undefined && token.account !== adminEmail()) {
+      if (adminEmail()) await ctx.db.patch(token._id, { revokedAt: now }); // or it would work again if the setting were changed back
+      return null;
+    }
     if (!(await withinLimit(ctx, token._id))) return "busy" as const;
     if (now - (token.lastUsedAt ?? 0) > 3600_000) await ctx.db.patch(token._id, { lastUsedAt: now });
     return { subject: token.subject, name: token.name, timeZone: token.timeZone, readOnly: token.readOnly ?? false };
   },
 });
 const SESSION_DAYS = 90;
-/** The admin signed in with their account, which http.ts has checked. Gives that browser its own token. */
+/** Forgets an account that is no longer the admin's: its connectors stop, and so do the browsers it signed in. */
+async function forget(ctx: MutationCtx, account: Doc<"accounts">) {
+  await ctx.db.delete(account._id);
+  for (const t of await ctx.db.query("accessTokens").collect()) if (t.account === account.email && t.revokedAt === undefined) await ctx.db.patch(t._id, { revokedAt: Date.now() });
+}
+/** The admin signed in with their account, which http.ts has checked. Gives that browser its own token. Only the account that did this last counts as the admin. */
 export const signedIn = internalMutation({
   args: { hash: v.string(), issuer: v.string(), subject: v.string(), email: v.string(), timeZone: v.string() },
   handler: async (ctx, { hash, timeZone, ...person }) => {
     if (person.email !== adminEmail()) throw new Error("Not the admin");
-    const known = await ctx.db.query("accounts").withIndex("by_subject", (q) => q.eq("issuer", person.issuer).eq("subject", person.subject)).unique();
-    if (known) await ctx.db.patch(known._id, { email: person.email, timeZone, signedInAt: Date.now() });
+    let known: Doc<"accounts"> | undefined;
+    for (const account of await ctx.db.query("accounts").collect()) {
+      if (account.issuer === person.issuer && account.subject === person.subject && account.email === person.email) known = account;
+      else await forget(ctx, account);
+    }
+    if (known) await ctx.db.patch(known._id, { timeZone, signedInAt: Date.now() });
     else await ctx.db.insert("accounts", { ...person, timeZone, signedInAt: Date.now() });
     const expiresAt = Date.now() + SESSION_DAYS * 86_400_000;
     await ctx.db.insert("accessTokens", { hash, subject: "me", name: "web", timeZone, expiresAt, account: person.email });
     return expiresAt;
   },
 });
+/** The account service vouched for someone who is not the admin. If they were before, their email has changed since. */
+export const refused = internalMutation({ args: { issuer: v.string(), subject: v.string() }, handler: async (ctx, { issuer, subject }) => {
+  const account = await ctx.db.query("accounts").withIndex("by_subject", (q) => q.eq("issuer", issuer).eq("subject", subject)).unique();
+  if (account) await forget(ctx, account);
+  return null;
+}});
 /** Ends a session made by signing in with an account. A token made for a device can be used elsewhere, so it is left alone. */
 export const signOut = internalMutation({ args: { hash: v.string() }, handler: async (ctx, { hash }) => {
   const token = await ctx.db.query("accessTokens").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
@@ -59,7 +78,8 @@ export const signOut = internalMutation({ args: { hash: v.string() }, handler: a
 /** Whether a connector's account is the admin, as last seen when they signed in. */
 export const connector = internalMutation({ args: { issuer: v.string(), subject: v.string() }, handler: async (ctx, { issuer, subject }) => {
   const account = await ctx.db.query("accounts").withIndex("by_subject", (q) => q.eq("issuer", issuer).eq("subject", subject)).unique();
-  if (!account || account.email !== adminEmail()) return null;
+  if (!account) return null;
+  if (account.email !== adminEmail()) { if (adminEmail()) await forget(ctx, account); return null; }
   return (await withinLimit(ctx, `${issuer}|${subject}`)) ? { subject: "me", timeZone: account.timeZone, readOnly: false } : ("busy" as const);
 }});
 export const list = internalQuery({ args: {}, handler: async (ctx) =>

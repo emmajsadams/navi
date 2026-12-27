@@ -1,9 +1,9 @@
 import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify, type JWTPayload } from "jose";
 
-/** Signing in with an account, through any OpenID Connect service. One account is allowed: NAVI_ADMIN_EMAIL. Runs in the database. */
+/** Signing in with an account, through an OpenID Connect service. One account is allowed: NAVI_ADMIN_EMAIL. Runs in the database. */
 export type Accounts = { issuer: string; client: string; admin: string };
 const setting = (name: string) => process.env[name]?.trim() ?? "";
-/** Plain HTTP only inside this machine, for tests. */
+/** The address without a path or a slash at the end. Plain HTTP only inside this machine, for tests. */
 export function issuerUrl(value: string | undefined) {
   try {
     const url = new URL(value?.trim() ?? "");
@@ -32,7 +32,8 @@ export async function personFrom(idToken: string, { issuer, client, admin }: Acc
   try { if (/at\+jwt$/i.test(decodeProtectedHeader(idToken).typ ?? "")) return null; } catch { return null; }
   const claims = await verified(idToken, issuer, client);
   if (!claims) return null;
-  const email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : "";
+  // Plain characters only: some others turn into ordinary letters when lower-cased.
+  const email = typeof claims.email === "string" && /^[\x21-\x7e]+$/.test(claims.email) ? claims.email.toLowerCase() : "";
   return { subject: claims.sub!, email, allowed: claims.email_verified === true && email === admin };
 }
 /** Which account a connector such as Claude acts for. Its token must have been made for one of these MCP addresses. */

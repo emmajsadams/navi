@@ -135,10 +135,11 @@ export default defineSchema({
     title: v.string(),
   }).index("by_owner", ["owner"]),
 
-  // One per connected client. Only a hash is stored, so a leaked database does not leak access.
-  // Accounts that have signed in to the web app as the admin. A connector may act for one only while its email is still the admin's.
+  // The account that last signed in to the web app as the admin; at most one. `email` is what it was then: a change at the
+  // account service is noticed only at the next sign-in. Connectors may act for this account and no other.
   accounts: defineTable({ issuer: v.string(), subject: v.string(), email: v.string(), timeZone: v.string(), signedInAt: v.number() }).index("by_subject", ["issuer", "subject"]),
 
+  // One per connected client. Only a hash is stored, so a leaked database does not leak access.
   accessTokens: defineTable({
     hash: v.string(),
     subject: v.string(),

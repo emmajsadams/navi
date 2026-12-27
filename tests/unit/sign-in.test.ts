@@ -1,9 +1,10 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { GET } from "../../app/api/session/callback/route";
+import { DELETE, POST } from "../../app/api/session/route";
 
 const jar = vi.hoisted(() => new Map<string, string>());
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined) }) }));
-afterEach(() => { jar.clear(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined), set: (name: string, value: string) => void jar.set(name, value), delete: (name: string) => void jar.delete(name) }) }));
+afterEach(() => { jar.clear(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 /** Vercel's request comes from another copy of the class, so it cannot be passed to `new Request()`: that turned every sign-in there into a blank page. */
 const fromVercel = (query: string) => ({ url: `https://navi.test/api/session/callback?${query}`, method: "GET", headers: new Headers({ host: "navi.test", "x-forwarded-proto": "https" }) }) as unknown as Request;
 const ISSUER = "https://accounts.test", token = `navi_${"a".repeat(43)}`;
@@ -29,4 +30,64 @@ test("an answer this browser did not ask for is refused without calling anyone",
   jar.set("navi_sign_in", "other~verifier~UTC");
   expect((await GET(fromVercel("code=c&state=state"))).headers.get("location")).toBe("https://navi.test/sign-in?problem=expired");
   expect(calls).not.toHaveBeenCalled();
+});
+test("the browser remembers that it signed in with an account, where scripts cannot see it", async () => {
+  setUp();
+  jar.set("navi_sign_in", "state~verifier~UTC");
+  expect((await GET(fromVercel("code=c&state=state"))).headers.getSetCookie().find((c) => c.startsWith("navi_account="))).toMatch(/^navi_account=1;.*Secure; HttpOnly; SameSite=lax/);
+});
+test("a failed sign-in says why, and leaves a trace without private details", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  for (const [status, problem] of [[403, "account"], [503, "off"], [500, "service"]] as const) {
+    const calls = setUp(), before = calls.getMockImplementation()!;
+    calls.mockImplementation(async (url, init) => (url === "https://db.test/session" ? Response.json({ error: "owner@example.com" }, { status }) : before(url, init)));
+    jar.set("navi_sign_in", "state~verifier~UTC");
+    expect((await GET(fromVercel("code=c&state=state"))).headers.get("location")).toBe(`https://navi.test/sign-in?problem=${problem}`);
+  }
+  expect(log.mock.calls.flat().join("\n")).toMatch(/503[^]*500/);
+  setUp().mockRejectedValue(new TypeError("owner@example.com"));
+  jar.set("navi_sign_in", "state~verifier~UTC");
+  expect((await GET(fromVercel("code=c&state=state"))).headers.get("location")).toBe("https://navi.test/sign-in?problem=service");
+  expect(log.mock.lastCall!.join()).toContain("TypeError");
+  expect(log.mock.calls.flat().join()).not.toContain("example.com");
+});
+
+const signOut = async () => (await DELETE(new Request("https://navi.test/api/session", { method: "DELETE", headers: { host: "navi.test", "x-forwarded-proto": "https", origin: "https://navi.test", "content-type": "application/json" } }))).json();
+const END = `${ISSUER}/oauth/end_session`;
+function signedIn({ end = END, revoke = 200 } = {}) {
+  const calls = setUp();
+  calls.mockImplementation(async (url) => (url.endsWith("openid-configuration") ? Response.json({ issuer: ISSUER, authorization_endpoint: `${ISSUER}/authorize`, token_endpoint: `${ISSUER}/token`, end_session_endpoint: end }) : Response.json({}, { status: revoke })));
+  jar.set("navi_session", token); jar.set("navi_account", "1");
+  return calls;
+}
+test("signing out also signs out of the account service, so the next person here is asked who they are", async () => {
+  const calls = signedIn(), to = new URL((await signOut()).next);
+  expect(to.origin + to.pathname).toBe(END);
+  expect(Object.fromEntries(to.searchParams)).toEqual({ client_id: "navi-client", post_logout_redirect_uri: "https://navi.test/api/session/callback" });
+  expect(calls.mock.calls.some(([url, init]) => url === "https://db.test/session" && init?.method === "DELETE")).toBe(true);
+  expect([...jar.keys()]).toEqual([]);
+  // The service sends the browser back with nothing to report.
+  expect((await GET(fromVercel(""))).headers.get("location")).toBe("https://navi.test/sign-in");
+});
+test("signing out of a browser that used an access token stays on Navi", async () => {
+  const calls = signedIn(); jar.delete("navi_account");
+  expect(await signOut()).toMatchObject({ next: "/sign-in" });
+  expect(calls.mock.calls.some(([url]) => url.startsWith(ISSUER))).toBe(false);
+});
+test("using an access token forgets that an account was used", async () => {
+  signedIn();
+  expect((await POST(new Request("https://navi.test/api/session", { method: "POST", headers: { host: "navi.test", "x-forwarded-proto": "https", origin: "https://navi.test", "content-type": "application/json" }, body: JSON.stringify({ token }) }))).status).toBe(200);
+  expect(jar.has("navi_account")).toBe(false);
+});
+test("signing out says so when the account service still remembers this browser", async () => {
+  for (const end of ["", "https://evil.test/end"]) { signedIn({ end }); expect((await signOut()).next).toBe("/sign-in?problem=remembered"); expect(jar.has("navi_session")).toBe(false); }
+});
+test("signing out says so when Navi could not cancel the session, after the account service is done", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  signedIn({ revoke: 500 });
+  expect((await signOut()).next).toContain(END);
+  expect(jar.has("navi_session")).toBe(false);
+  // That note is not a sign-in in progress, so nobody can use it to finish one.
+  expect((await GET(fromVercel(`code=c&state=${jar.get("navi_sign_in")}`))).headers.get("location")).toBe("https://navi.test/sign-in?problem=expired");
+  expect((await GET(fromVercel(""))).headers.get("location")).toBe("https://navi.test/sign-in?problem=ended");
 });

@@ -11,6 +11,6 @@ export async function fakeIssuer(issuer: string) {
     issuer, jwks,
     idToken: (claims: object = {}, options?: Options) => sign({ aud: "navi-client", sub: "user_1", email: "owner@example.com", email_verified: true, ...claims }, options),
     accessToken: (claims: object = {}, options?: Options) => sign({ aud: "https://db.test/mcp", sub: "user_1", client_id: "https://claude.example/client.json", scope: "openid email", ...claims }, { typ: "at+jwt", ...options }),
-    discovery: { issuer, authorization_endpoint: `${issuer}/oauth/authorize`, token_endpoint: `${issuer}/oauth/token`, jwks_uri: `${issuer}/.well-known/jwks.json` },
+    discovery: { issuer, authorization_endpoint: `${issuer}/oauth/authorize`, token_endpoint: `${issuer}/oauth/token`, jwks_uri: `${issuer}/.well-known/jwks.json`, end_session_endpoint: `${issuer}/oauth/end_session` },
   };
 }

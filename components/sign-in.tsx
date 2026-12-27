@@ -9,6 +9,8 @@ const PROBLEMS: Record<string, string> = {
   cancelled: "Sign-in was cancelled.",
   expired: "That sign-in took too long or was started somewhere else. Try again.",
   service: "Signing in didn’t work. Try again in a minute.",
+  ended: "You’re signed out here, but Navi couldn’t cancel this browser’s old access. It stops within 90 days.",
+  remembered: "You’re signed out here, but this browser still remembers your account. Anyone using it could sign in as you.",
   off: "Signing in with an account isn’t set up here.",
 };
 export function SignIn({ account, problem: failed }: { account: boolean; problem: string }) {

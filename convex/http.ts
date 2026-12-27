@@ -2,7 +2,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { ConvexHttpClient } from "convex/browser";
 import { httpRouter } from "convex/server";
 import { ConvexError } from "convex/values";
-import { accounts, challenge, connectorFrom, JWT, personFrom, resourceMetadata } from "../lib/account";
+import { accounts, challenge, connectorFrom, issuerUrl, JWT, personFrom, resourceMetadata } from "../lib/account";
 import { addDays, toICS } from "../lib/calendar";
 import { dateIn, sha256, signOwner } from "../lib/token";
 import { describeFailure } from "../lib/log";
@@ -23,7 +23,7 @@ const BUSY = "Too many requests from this device. Wait a minute and try again", 
 async function connector(ctx: ActionCtx, request: Request) {
   const token = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "", settings = accounts();
   if (!settings || !JWT.test(token)) return null;
-  const web = process.env.NAVI_WEB_ORIGIN?.trim();
+  const web = issuerUrl(process.env.NAVI_WEB_ORIGIN);
   const found = await connectorFrom(token, settings, [`${process.env.CONVEX_SITE_URL}/mcp`, ...(web ? [`${web}/api/mcp`] : [])]);
   if (!found) return null;
   const admin = await ctx.runMutation(internal.tokens.connector, { issuer: settings.issuer, subject: found.subject });
@@ -133,10 +133,11 @@ const feed = httpAction(async (ctx, request) => {
 /** The web app's server calls this after someone signs in with an account. */
 const signIn = httpAction(async (ctx, request) => {
   const settings = accounts();
-  if (!settings) return json(403, { error: "Signing in with an account is off" });
-  const { idToken, timeZone } = (await request.json().catch(() => ({}))) as { idToken?: unknown; timeZone?: unknown };
+  if (!settings) return json(503, { error: "Signing in with an account is off" });
+  const { idToken, timeZone } = ((await request.json().catch(() => null)) ?? {}) as { idToken?: unknown; timeZone?: unknown };
   const person = typeof idToken === "string" && idToken.length < 10_000 ? await personFrom(idToken, settings) : null;
   if (!person) return json(401, { error: "That sign-in is not valid" });
+  if (!person.allowed) await ctx.runMutation(internal.tokens.refused, { issuer: settings.issuer, subject: person.subject });
   if (!person.allowed) return json(403, { error: "This account can't use Navi" });
   let zone = "UTC";
   try { zone = new Intl.DateTimeFormat("en-US", { timeZone: String(timeZone) }).resolvedOptions().timeZone; } catch { /* keep UTC */ }

@@ -43,6 +43,7 @@ test("nobody else gets in, and nothing is stored for them", async () => {
   const refused: [string, string, number][] = [
     ["another email", await idp.idToken({ email: "someone@example.com" }), 403], ["an unverified email", await idp.idToken({ email_verified: false }), 403],
     ["a verified claim that is only text", await idp.idToken({ email_verified: "true" }), 403], ["no email", await idp.idToken({ email: undefined }), 403],
+    ["an address that only looks the same", await idp.idToken({ email: "o\u200bwner@example.com" }), 403], ["an address with a space", await idp.idToken({ email: "owner@example.com " }), 403],
     ["another app's token", await idp.idToken({ aud: "other" }), 401], ["another issuer", await idp.idToken({ iss: "https://evil.test" }), 401],
     ["an expired token", await idp.idToken({}, { expires: "-5m" }), 401], ["a forged token", await idp.idToken({}, { forged: true }), 401],
     ["a connector's token", await idp.idToken({}, { typ: "at+jwt" }), 401], ["nonsense", "a.b.c", 401],
@@ -50,15 +51,20 @@ test("nobody else gets in, and nothing is stored for them", async () => {
   for (const [name, token, status] of refused) expect((await signIn(token)).status, name).toBe(status);
   expect(await db.run(async (ctx) => [...(await ctx.db.query("accessTokens").collect()), ...(await ctx.db.query("accounts").collect())])).toEqual([]);
 });
+test("a letter that only lower-cases to the admin's is another address", async () => {
+  vi.stubEnv("NAVI_ADMIN_EMAIL", "kim@example.com");
+  expect((await signIn(await idp.idToken({ email: "\u212Aim@example.com" }))).status).toBe(403);
+  expect((await signIn(await idp.idToken({ email: "Kim@example.com" }))).status).toBe(200);
+});
 test("without an admin or an account service, nobody can sign in with an account", async () => {
   const good = await idp.idToken();
   for (const name of ["NAVI_ADMIN_EMAIL", "NAVI_SIGN_IN_ISSUER", "NAVI_SIGN_IN_CLIENT"]) for (const value of ["", "  ", undefined]) {
     const before = process.env[name]; vi.stubEnv(name, value);
-    expect((await signIn(good)).status, `${name}=${value}`).toBe(403);
+    expect((await signIn(good)).status, `${name}=${value}`).toBe(503);
     vi.stubEnv(name, before);
   }
   vi.stubEnv("NAVI_ADMIN_EMAIL", "");
-  expect((await signIn(await idp.idToken({ email: "" }))).status).toBe(403);
+  expect((await signIn(await idp.idToken({ email: "" }))).status).toBe(503);
 });
 test("changing the admin ends the old admin's sessions and connectors, but not device tokens", async () => {
   const { token } = await (await signIn(await idp.idToken())).json(), device = `navi_${"a".repeat(43)}`, connector = await idp.accessToken();
@@ -68,6 +74,55 @@ test("changing the admin ends the old admin's sessions and connectors, but not d
   expect(await check(token)).toBeNull();
   expect((await list(connector)).status).toBe(403);
   expect(await check(device)).toMatchObject({ subject: "me" });
+});
+test("changing the admin and back does not bring old sessions or connectors to life", async () => {
+  const { token } = await (await signIn(await idp.idToken())).json(), connector = await idp.accessToken();
+  vi.stubEnv("NAVI_ADMIN_EMAIL", "new@example.com");
+  await signIn(await idp.idToken({ sub: "user_2", email: "new@example.com" }));
+  vi.stubEnv("NAVI_ADMIN_EMAIL", "owner@example.com");
+  expect(await check(token)).toBeNull();
+  expect((await list(connector)).status).toBe(403);
+});
+test("an old session or connector tried while the admin is someone else is ended for good", async () => {
+  const { token } = await (await signIn(await idp.idToken())).json(), connector = await idp.accessToken();
+  vi.stubEnv("NAVI_ADMIN_EMAIL", "new@example.com");
+  expect(await check(token)).toBeNull(); expect((await list(connector)).status).toBe(403);
+  vi.stubEnv("NAVI_ADMIN_EMAIL", "owner@example.com");
+  expect(await check(token)).toBeNull(); expect((await list(connector)).status).toBe(403);
+});
+test("only the account that signed in last can be the admin", async () => {
+  const first = await (await signIn(await idp.idToken())).json(), again = await (await signIn(await idp.idToken())).json();
+  for (const { token } of [first, again]) expect(await check(token)).toMatchObject({ subject: "me" });
+  const other = await (await signIn(await idp.idToken({ sub: "user_2" }))).json();
+  for (const { token } of [first, again]) expect(await check(token)).toBeNull();
+  expect(await check(other.token)).toMatchObject({ subject: "me" });
+  expect((await list(await idp.accessToken())).status).toBe(403);
+  expect((await list(await idp.accessToken({ sub: "user_2" }))).status).toBe(200);
+});
+test("an account whose email is no longer the admin's loses its sessions and connectors when it next signs in", async () => {
+  const { token } = await (await signIn(await idp.idToken())).json(), device = `navi_${"a".repeat(43)}`;
+  await db.mutation(internal.tokens.create, { hash: await sha256(device), subject: "me", name: "phone", timeZone: "UTC" });
+  expect((await signIn(await idp.idToken({ sub: "user_2", email: "someone@example.com" }))).status).toBe(403);
+  expect(await check(token)).toMatchObject({ subject: "me" });
+  expect((await signIn(await idp.idToken({ email: "moved@example.com" }))).status).toBe(403);
+  expect(await check(token)).toBeNull();
+  expect((await list(await idp.accessToken())).status).toBe(403);
+  expect(await check(device)).toMatchObject({ subject: "me" });
+});
+test("a request with nothing usable in it is refused, not an error", async () => {
+  for (const body of ["null", "", "[]", "7"]) expect((await db.fetch("/session", { method: "POST", body })).status, body).toBe(401);
+});
+test("turning the account service off stops connectors at once", async () => {
+  await signIn(await idp.idToken());
+  const connector = await idp.accessToken();
+  expect((await list(connector)).status).toBe(200);
+  vi.stubEnv("NAVI_SIGN_IN_ISSUER", "");
+  expect((await list(connector)).status).toBe(401);
+});
+test("a slash at the end of the web address makes no difference", async () => {
+  vi.stubEnv("NAVI_WEB_ORIGIN", "https://navi.test/");
+  await signIn(await idp.idToken());
+  expect((await list(await idp.accessToken({ aud: "https://navi.test/api/mcp" }))).status).toBe(200);
 });
 test("signing out cancels an account's session for good, and leaves a device token alone", async () => {
   const { token } = await (await signIn(await idp.idToken())).json(), device = `navi_${"a".repeat(43)}`;

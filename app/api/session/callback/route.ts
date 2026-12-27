@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { describeFailure } from "../../../../lib/log";
 import { SESSION, OLD_SESSION, setupAvailable, siteUrl, TOKEN } from "../../../../lib/setup";
-import { endpoints, PENDING, publicOrigin, signInSettings } from "../../../../lib/sign-in";
+import { ACCOUNT, endpoints, PENDING, publicOrigin, signInSettings, UNFINISHED } from "../../../../lib/sign-in";
 
 /** Back from the account service. The database checks who it was and, for the admin only, gives this browser its own session. */
 export async function GET(request: Request) {
@@ -15,22 +16,26 @@ export async function GET(request: Request) {
   };
   if (!settings || !setupAvailable()) return go("/sign-in?problem=off");
   const [state, verifier, timeZone] = ((await cookies()).get(PENDING)?.value ?? "").split("~"), code = asked.get("code");
-  if (!state || asked.get("state") !== state || (asked.get("iss") ?? settings.issuer) !== settings.issuer) return go("/sign-in?problem=expired");
+  // Also where the account service sends the browser after signing out, with nothing to report.
+  if (!["code", "state", "error"].some((name) => asked.has(name))) return go(state === UNFINISHED ? "/sign-in?problem=ended" : "/sign-in");
+  if (!state || !verifier || asked.get("state") !== state || (asked.get("iss") ?? settings.issuer) !== settings.issuer) return go("/sign-in?problem=expired");
   if (!code) return go("/sign-in?problem=cancelled");
+  const failed = (what: string, problem = "service") => { console.error(`[navi] sign-in failed: ${what}`); return go(`/sign-in?problem=${problem}`); };
   try {
     const exchanged = await fetch((await endpoints(settings.issuer)).token_endpoint, {
       method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000), headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: String(new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier, client_id: settings.client, redirect_uri: `${origin}/api/session/callback` })),
     });
     const { id_token: idToken } = exchanged.ok ? ((await exchanged.json()) as { id_token?: string }) : {};
-    if (!idToken) return go("/sign-in?problem=service");
+    if (!idToken) return failed(`the account service answered ${exchanged.status}`);
     const answer = await fetch(`${siteUrl()}/session`, { method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20_000), headers: { "content-type": "application/json" }, body: JSON.stringify({ idToken, timeZone }) });
     if (answer.status === 403) return go("/sign-in?problem=account");
+    if (answer.status === 503) return failed("the database answered 503", "off");
     const { token = "", expiresAt = 0 } = answer.ok ? ((await answer.json()) as { token?: string; expiresAt?: number }) : {};
-    if (!TOKEN.test(token)) return go("/sign-in?problem=service");
+    if (!TOKEN.test(token)) return failed(`the database answered ${answer.status}`);
     const done = go("/");
-    done.cookies.set(SESSION, token, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: Math.floor((expiresAt - Date.now()) / 1000) });
+    for (const [name, value] of [[SESSION, token], [ACCOUNT, "1"]]) done.cookies.set(name, value, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: Math.floor((expiresAt - Date.now()) / 1000) });
     done.cookies.delete(OLD_SESSION);
     return done;
-  } catch { return go("/sign-in?problem=service"); }
+  } catch (cause) { return failed(describeFailure(cause)); }
 }

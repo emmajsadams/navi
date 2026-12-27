@@ -28,9 +28,15 @@ test("the owner signs in with their account, a connector then works, and signing
   const session = (await context.cookies()).find((c) => c.name === "navi_session")!;
   expect(session).toMatchObject({ httpOnly: true, sameSite: "Lax" });
   await page.goto("/settings");
+  await fits(page);
+  await page.screenshot({ path: `test-results/account-settings-${test.info().project.name}.png`, fullPage: true });
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/sign-in/);
+  await expect(page).toHaveURL("http://127.0.0.1:3102/sign-in");
+  expect((await context.cookies()).map((c) => c.name)).toEqual([]);
   expect((await fetch("http://127.0.0.1:3311/app", { method: "POST", headers: { authorization: `Bearer ${session.value}` }, body: JSON.stringify({ fn: "snapshot" }) })).status).toBe(401);
+  // The next person at this browser is asked who they are, not let in as the owner.
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Choose an account" })).toBeVisible();
 });
 test("any other account is refused and can be changed, and cancelling is not an error page", async ({ page, context }) => {
   await page.goto("/sign-in");

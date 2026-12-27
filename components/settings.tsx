@@ -52,14 +52,14 @@ function chooseTheme(next: string) {
   themeWatchers.forEach((watch) => watch());
 }
 
-export function SettingsPage() {
+export function SettingsPage({ account }: { account: boolean }) {
   const { attempt } = useNavi();
   const theme = useSyncExternalStore(onTheme, currentTheme, () => "auto");
   return <>
     <header className="page-head"><h1>Settings</h1></header>
     <section className="card"><h2>Appearance</h2><div className="segmented" role="group" aria-label="Appearance">{[["auto", "Match device"], ["light", "Light"], ["dark", "Dark"]].map(([value, label]) => <button key={value} aria-pressed={theme === value} onClick={() => chooseTheme(value)}>{label}</button>)}</div></section>
     <section className="card"><h2>Apple Calendar</h2><CalendarLinks /></section>
-    <section className="card"><h2>This browser</h2><p>Signing out removes this browser’s access. If you signed in with a link, its token still works until you run <code>pnpm navi:token revoke</code> on the Mac that runs {BRAND}.</p>
-      <button onClick={() => void attempt(async () => { if (drafts.any() && !confirm("Some note text isn’t saved yet. Sign out and discard it?")) return; const r = await fetch("/api/session", { method: "DELETE", headers: { "content-type": "application/json" } }); if (!r.ok) throw new Error("Couldn’t sign out."); drafts.clear(); location.assign("/sign-in"); })}><LogOut size={16} />Sign out</button></section>
+    <section className="card"><h2>This browser</h2><p>Signing out removes this browser’s access{account && " and signs it out of your account"}. If you signed in with a link, its token still works until you {account ? "revoke it" : <>run <code>pnpm navi:token revoke</code> on the Mac that runs {BRAND}</>}.</p>
+      <button onClick={() => void attempt(async () => { if (drafts.any() && !confirm("Some note text isn’t saved yet. Sign out and discard it?")) return; const r = await fetch("/api/session", { method: "DELETE", headers: { "content-type": "application/json" } }); if (!r.ok) throw new Error("Couldn’t sign out."); const { next } = (await r.json()) as { next: string }; drafts.clear(); location.assign(next); })}><LogOut size={16} />Sign out</button></section>
   </>;
 }
