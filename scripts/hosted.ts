@@ -10,7 +10,7 @@ import { tokenCommand } from "../lib/token-command";
 /** Navi's hosted databases. Development only ever holds made-up data. */
 const TARGETS = {
   dev: { name: "insightful-guineapig-472", web: process.env.NAVI_WEB_ORIGIN ?? "" },
-  prod: { name: "quaint-tortoise-34", web: process.env.NAVI_WEB_ORIGIN ?? "https://luma-six-sigma.vercel.app" },
+  prod: { name: "quaint-tortoise-34", web: process.env.NAVI_WEB_ORIGIN ?? "https://navi.emmajsadams.com" },
 } as const;
 const [command, target, ...args] = process.argv.slice(2);
 const USAGE = `Usage: pnpm navi:hosted deploy|token|backup|restore dev|prod …
