@@ -26,71 +26,89 @@ struct TodayView: View {
     }
 }
 
+private enum TaskFilter: Hashable {
+    case all, reminder, undated, project(String), noProject
+    var title: String {
+        switch self { case .all: "All tasks"; case .reminder: "With a reminder"; case .undated: "No due date"; case .project(let name): name; case .noProject: "No project" }
+    }
+    var icon: String {
+        switch self { case .all: "tray.full"; case .reminder: "bell"; case .undated: "calendar.badge.minus"; case .project: "folder"; case .noProject: "questionmark.folder" }
+    }
+    func includes(_ task: NaviTask) -> Bool {
+        switch self { case .all: true; case .reminder: task.remindAt != nil; case .undated: task.dueDate == nil; case .project(let name): task.project == name; case .noProject: task.project == nil }
+    }
+    var draft: TaskDraft { if case .project(let name) = self { TaskDraft(project: name) } else { TaskDraft() } }
+}
+
+/// Projects and tasks side by side when there is room, as on an open iPhone Duo; one at a time otherwise.
 struct BrowseView: View {
     @Environment(Store.self) private var store
+    @Environment(\.horizontalSizeClass) private var width
     @State private var search = ""
+    @State private var chosen: TaskFilter?
+    @State private var column = NavigationSplitViewColumn.sidebar
+    @State private var adding: NewTask?
 
     var body: some View {
         let words = search.split(separator: " ")
         let found = store.tasks.filter { t in words.allSatisfy { "\(t.title) \(t.description) \(t.project ?? "") \(t.labels.joined(separator: " "))".localizedStandardContains($0) } }
-        TaskScreen(title: "Tasks", draft: TaskDraft()) {
-            SyncProblemRow()
-            if words.isEmpty {
-                Section {
-                    link("All tasks", "tray.full", store.tasks.count) { _ in true }
-                    link("With a reminder", "bell", store.tasks.filter { $0.remindAt != nil }.count) { $0.remindAt != nil }
-                    link("No due date", "calendar.badge.minus", store.tasks.filter { $0.dueDate == nil }.count) { $0.dueDate == nil }
-                }
-                Section("Projects") {
-                    ForEach(store.projects, id: \.name) { p in link(p.name, "folder", p.count, project: p.name) { $0.project == p.name } }
-                    let loose = store.tasks.filter { $0.project == nil }.count
-                    if loose > 0 { link("No project", "questionmark.folder", loose) { $0.project == nil } }
-                }
-            } else if found.isEmpty { ContentUnavailableView.search(text: search) }
-            else { ForEach(found.sorted(by: NaviTask.dueFirst)) { TaskRow(task: $0) } }
+        NavigationSplitView(preferredCompactColumn: $column) {
+            List(selection: $chosen) {
+                SyncProblemRow()
+                if words.isEmpty {
+                    Section { ForEach([TaskFilter.all, .reminder, .undated], id: \.self, content: link) }
+                    Section("Projects") {
+                        ForEach(store.projects, id: \.name) { link(.project($0.name)) }
+                        if store.tasks.contains(where: TaskFilter.noProject.includes) { link(.noProject) }
+                    }
+                } else if found.isEmpty { ContentUnavailableView.search(text: search) }
+                else { ForEach(found.sorted(by: NaviTask.dueFirst)) { TaskRow(task: $0) } }
+            }
+            // Side by side, the list on the right already has these.
+            .modifier(TaskChrome(title: "Tasks", add: width == .regular ? nil : { adding = NewTask(draft: TaskDraft()) }))
+            .searchable(text: $search, prompt: "Search open tasks")
+        } detail: {
+            let filter = chosen ?? .all
+            let tasks = store.tasks.filter(filter.includes).sorted(by: NaviTask.dueFirst)
+            List {
+                SyncProblemRow()
+                if tasks.isEmpty { Text("No open tasks").foregroundStyle(.secondary) }
+                ForEach(tasks) { TaskRow(task: $0) }
+            }
+            .modifier(TaskChrome(title: filter.title) { adding = NewTask(draft: filter.draft) })
         }
-        .searchable(text: $search, prompt: "Search open tasks")
+        .navigationSplitViewStyle(.balanced)
+        .onChange(of: chosen) { column = chosen == nil ? .sidebar : .detail }
+        .sheet(item: $adding) { TaskEditor(draft: $0.draft) } // above both columns, which are rebuilt when the phone folds
     }
 
-    private func link(_ title: String, _ icon: String, _ count: Int, project: String = "", _ include: @escaping (NaviTask) -> Bool) -> some View {
-        NavigationLink {
-            TaskList(title: title, draft: TaskDraft(project: project), include: include)
-        } label: { Label(title, systemImage: icon).badge(count) }
+    private func link(_ filter: TaskFilter) -> some View {
+        NavigationLink(value: filter) { Label(filter.title, systemImage: filter.icon).badge(store.tasks.filter(filter.includes).count) }
     }
 }
 
-private struct TaskList: View {
-    @Environment(Store.self) private var store
-    let title: String, draft: TaskDraft, include: (NaviTask) -> Bool
-    var body: some View {
-        let tasks = store.tasks.filter(include).sorted(by: NaviTask.dueFirst)
-        TaskContent(title: title, draft: draft) {
-            SyncProblemRow()
-            if tasks.isEmpty { Text("No open tasks").foregroundStyle(.secondary) }
-            ForEach(tasks) { TaskRow(task: $0) }
-        }
-    }
-}
+private struct NewTask: Identifiable { let id = UUID(); var draft: TaskDraft }
 
 private struct TaskScreen<Rows: View>: View {
     let title: String, draft: TaskDraft
     @ViewBuilder let rows: Rows
-    var body: some View { NavigationStack { TaskContent(title: title, draft: draft) { rows } } }
+    @State private var adding: NewTask?
+    var body: some View {
+        NavigationStack { List { rows }.modifier(TaskChrome(title: title) { adding = NewTask(draft: draft) }) }
+            .sheet(item: $adding) { TaskEditor(draft: $0.draft) }
+    }
 }
 
-private struct TaskContent<Rows: View>: View {
+/// What every list of tasks has around it.
+private struct TaskChrome: ViewModifier {
     @Environment(Store.self) private var store
-    let title: String, draft: TaskDraft
-    @ViewBuilder let rows: Rows
-    @State private var adding = false
-
-    var body: some View {
-        List { rows }
+    let title: String, add: (() -> Void)?
+    func body(content: Content) -> some View {
+        content
             .navigationTitle(title)
             .refreshable { await store.refresh() }
-            .toolbar { Button("Add task", systemImage: "plus") { adding = true } }
-            .sheet(isPresented: $adding) { TaskEditor(draft: draft) }
-            .safeAreaInset(edge: .bottom) { UndoBar() }
+            .toolbar { if let add { Button("Add task", systemImage: "plus", action: add) } }
+            .safeAreaInset(edge: .bottom) { if add != nil { UndoBar() } }
             .animation(.default, value: store.tasks)
     }
 }

@@ -1,16 +1,22 @@
 import SwiftUI
 
+/// List and note side by side when there is room, as on an open iPhone Duo; one at a time otherwise.
+/// What is open and being edited is kept here, above both, because the columns are rebuilt when the phone folds.
 struct NotesView: View {
     @Environment(Store.self) private var store
     @State private var search = ""
-    @State private var adding = false
+    @State private var opened: NoteSummary?
+    @State private var note: Note?
+    @State private var editor: Editor?
+    @State private var column = NavigationSplitViewColumn.sidebar
+    private struct Editor: Identifiable { let id = UUID(); var note: Note? }
 
     var body: some View {
-        NavigationStack {
-            List {
+        NavigationSplitView(preferredCompactColumn: $column) {
+            List(selection: Binding { opened?.id } set: { open($0) }) {
                 if let problem = store.notesProblem { Label(problem, systemImage: "wifi.exclamationmark").font(.footnote) }
                 ForEach(store.notes) { note in
-                    NavigationLink(value: note) {
+                    NavigationLink(value: note.id) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(note.title).font(.headline)
                             if let preview = note.preview, !preview.isEmpty { Text(preview.replacingOccurrences(of: "\n", with: " ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
@@ -26,25 +32,34 @@ struct NotesView: View {
                 }
             }
             .navigationTitle("Notes")
-            .navigationDestination(for: NoteSummary.self) { NoteView(summary: $0) }
             .searchable(text: $search, prompt: "Search notes")
             .task(id: search) {
                 if !search.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
                 if !Task.isCancelled { await store.loadNotes(matching: search) }
             }
             .refreshable { await store.loadNotes(matching: search) }
-            .toolbar { Button("Add note", systemImage: "plus") { adding = true } }
-            .sheet(isPresented: $adding) { NoteEditor(note: nil) { _ in } }
+            .toolbar { Button("Add note", systemImage: "plus") { editor = Editor() } }
+        } detail: {
+            if let opened { NoteView(summary: opened, note: $note) { editor = Editor(note: $0) }.id(opened.id) }
+            else { ContentUnavailableView("No note open", systemImage: "note.text", description: Text("Choose one from the list.")) }
         }
+        .navigationSplitViewStyle(.balanced)
+        .sheet(item: $editor) { NoteEditor(note: $0.note) { note = $0 } }
+    }
+    private func open(_ id: String?) {
+        guard id != opened?.id else { return }
+        opened = store.notes.first { $0.id == id }
+        note = nil
+        column = opened == nil ? .sidebar : .detail
     }
 }
 
 private struct NoteView: View {
     @Environment(Store.self) private var store
     let summary: NoteSummary
-    @State private var note: Note?
+    @Binding var note: Note?
+    let edit: (Note) -> Void
     @State private var problem: String?
-    @State private var editing = false
 
     var body: some View {
         ScrollView {
@@ -53,12 +68,14 @@ private struct NoteView: View {
             else { ProgressView().padding(.top, 60) }
         }
         .navigationTitle(note?.title ?? summary.title)
-        .toolbar { Button("Edit") { editing = true }.disabled(note == nil) }
-        .sheet(isPresented: $editing) { NoteEditor(note: note) { note = $0 } }
+        .toolbar { Button("Edit") { if let note { edit(note) } }.disabled(note == nil) }
         .task(load).refreshable(action: load)
     }
     @Sendable private func load() async {
-        do { note = try await store.note(summary.id); problem = nil } catch is CancellationError {} catch { if note == nil { problem = error.localizedDescription } else { store.failure = error.localizedDescription } }
+        do {
+            let latest = try await store.note(summary.id)
+            if !Task.isCancelled { note = latest; problem = nil } // another note may be open by now
+        } catch is CancellationError {} catch { if note == nil { problem = error.localizedDescription } else { store.failure = error.localizedDescription } }
     }
 }
 
