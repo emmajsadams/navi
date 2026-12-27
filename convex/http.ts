@@ -56,10 +56,12 @@ const mcp = httpAction(async (ctx, request) => {
   return transport.handleRequest(new Request(request.url, { method: "POST", headers: request.headers, body }));
 });
 
-const queries = { snapshot: api.web.snapshot, note: api.notes.get, notes: api.notes.find, events: api.events.find, event: api.events.get, feeds: api.feeds.list };
+const queries = { snapshot: api.web.snapshot, note: api.notes.get, notes: api.notes.find, events: api.events.find, event: api.events.get, feeds: api.feeds.list, memories: api.memories.list };
 const mutations = {
   createTasks: api.tasks.create, updateTasks: api.tasks.update, createNote: api.notes.create, updateNote: api.notes.update, moveFolder: api.notes.moveFolder,
   createEvents: api.events.create, updateEvents: api.events.update, setTrashed: api.workspace.setTrashed, createFeed: api.feeds.create, revokeFeed: api.feeds.revoke, uploadUrl: api.files.uploadUrl, addFile: api.files.add,
+  // Keeping a memory is only possible here, never over MCP, so that an AI can't approve what it suggested.
+  addMemory: api.memories.add, keepMemory: api.memories.keep, updateMemory: api.memories.update, forgetMemory: api.memories.setForgotten, deleteMemory: api.memories.remove,
 };
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
 const READ_ONLY = "This device can only read Navi, so nothing was changed.";

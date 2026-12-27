@@ -52,6 +52,6 @@ In an Xcode colour set, write a full component as `"1.000"`. Xcode reads `"1"` a
 
 ## Words
 
-Plain and short. Screens are called Today, Tasks, Notes, Calendar and Settings, not names from the show. An error says what went wrong and what to do.
+Plain and short. Screens are called Today, Tasks, Notes, Memory, Calendar and Settings, not names from the show. An error says what went wrong and what to do.
 
 This replaces the navy and lavender direction in [#8](https://github.com/emmajsadams/navi/issues/8).

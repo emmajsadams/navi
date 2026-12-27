@@ -29,13 +29,13 @@ async function connect(subject = "emma", name = "test-client") {
 test("lists annotated tools and usage instructions", async () => {
   const { client } = await connect();
   const { tools } = await client.listTools();
-  expect(tools.map((t) => t.name).sort()).toEqual(["close_handoff", "create_events", "create_note", "create_tasks", "find_events", "find_notes", "find_tasks", "get_activity", "get_handoff", "get_note", "get_overview", "restore_item", "save_handoff", "trash_item", "update_events", "update_note", "update_tasks"]);
+  expect(tools.map((t) => t.name).sort()).toEqual(["close_handoff", "create_events", "create_note", "create_tasks", "find_events", "find_notes", "find_tasks", "forget_memory", "get_activity", "get_handoff", "get_memory", "get_note", "get_overview", "remember", "restore_item", "save_handoff", "trash_item", "update_events", "update_note", "update_tasks"]);
   expect(tools.find((t) => t.name === "trash_item")?.annotations?.destructiveHint).toBe(true);
   expect(client.getInstructions()).toContain("Never guess");
 });
 test("anonymous calls fail closed on every tool that needs no id", async () => {
   const anon = await connect("");
-  for (const [tool, args] of [["get_overview", {}], ["find_tasks", {}], ["find_notes", {}], ["get_handoff", {}], ["get_activity", {}], ["create_tasks", { tasks: [{ title: "x" }] }], ["create_note", { title: "x", body: "" }], ["save_handoff", { goal: "g", summary: "s", nextSteps: [] }]] as const)
+  for (const [tool, args] of [["get_overview", {}], ["get_memory", {}], ["remember", { fact: "x" }], ["find_tasks", {}], ["find_notes", {}], ["get_handoff", {}], ["get_activity", {}], ["create_tasks", { tasks: [{ title: "x" }] }], ["create_note", { title: "x", body: "" }], ["save_handoff", { goal: "g", summary: "s", nextSteps: [] }]] as const)
     expect(await anon.fails(tool, args)).toBe("Unauthenticated");
 });
 test("another owner cannot read, change or link an item", async () => {

@@ -591,3 +591,59 @@ test("a browser that signed in when the app was called Luma stays signed in and 
   expect(await context.cookies()).toEqual([]);
   await context.close();
 });
+
+type MemoryLists = Record<"waiting" | "kept" | "forgotten", { id: string; text: string; version: number }[]>;
+test.describe("memory", () => {
+  test.use({ expectedError: /status of 409/ });
+  /** What an AI client does: the tools go through MCP, unlike anything these pages call. */
+  const ai = async (token: string, name: string, args: object = {}) => {
+    const answer = await fetch("http://127.0.0.1:3311/mcp", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
+    return JSON.parse((await answer.json()).result.content[0].text);
+  };
+  test("keep, edit, discard, forget and delete", async ({ page, device }) => {
+    for (const fact of ["Is vegetarian", "Plays the cello", "Sister Ana keeps bees"]) await ai(device.token, "remember", { fact, quote: `about: ${fact}` });
+    await expect(page.locator(".rail .count")).toContainText("3", { timeout: 8000 });
+    await page.getByRole("link", { name: "Memory" }).click();
+    await expect(page.getByText("quoting you: “about: Is vegetarian”")).toBeVisible();
+    await fits(page);
+    await page.screenshot({ path: test.info().outputPath("memory-waiting.png"), fullPage: true });
+    await page.getByRole("button", { name: "Keep: Is vegetarian" }).click();
+    await page.getByRole("button", { name: "Edit: Sister Ana keeps bees" }).click();
+    await page.getByLabel("Fact").fill("Sister Ana keeps bees in Kent");
+    await page.getByRole("button", { name: "Save and keep" }).click();
+    await page.getByRole("button", { name: "Discard: Plays the cello" }).click();
+    await expect(page.getByText("Waiting for you")).toHaveCount(0);
+    expect((await ai(device.token, "get_memory")).aboutUser.map((m: { fact: string }) => m.fact)).toEqual(["Is vegetarian", "Sister Ana keeps bees in Kent"]);
+
+    await page.getByRole("button", { name: "Add memory" }).click();
+    await page.getByLabel("Fact").fill("Works at a bakery");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "Forget: Works at a bakery" }).click();
+    await page.getByRole("button", { name: "Undo" }).last().click();
+    await expect(page.getByRole("button", { name: "Forget: Works at a bakery" })).toBeVisible();
+    await page.getByText("Forgotten (1)").click();
+    await fits(page);
+    await page.screenshot({ path: test.info().outputPath("memory-kept.png"), fullPage: true });
+    page.on("dialog", (d) => void d.accept());
+    await page.getByRole("button", { name: "Delete for good: Plays the cello" }).click();
+    await expect(page.getByText("Forgotten (")).toHaveCount(0);
+    expect((await device.call<MemoryLists>("memories")).forgotten).toEqual([]);
+  });
+  test("an edit does not overwrite a newer version", async ({ page, device }) => {
+    const made = await device.call<{ id: string }>("addMemory", { text: "Likes tea" });
+    await page.goto("/memory");
+    await page.getByRole("button", { name: "Edit: Likes tea" }).click();
+    await device.call("updateMemory", { id: made.id, text: "Likes green tea" });
+    await page.getByLabel("Fact").fill("Likes coffee");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("changed somewhere else")).toBeVisible();
+    await expect(page.getByLabel("Fact")).toHaveValue("Likes coffee"); // what was typed is still there
+    expect((await device.call<MemoryLists>("memories")).kept).toMatchObject([{ text: "Likes green tea" }]);
+  });
+  test("the phone and Mac apps' address takes a device token, not cookies", async ({ page, device }) => {
+    const ask = (headers: Record<string, string>) => page.request.post("/api/app", { headers, data: { fn: "memories" } });
+    expect((await ask({})).status()).toBe(401);
+    expect(await (await ask({ authorization: `Bearer ${device.token}` })).json()).toEqual({ value: { waiting: [], kept: [], forgotten: [] } });
+  });
+});

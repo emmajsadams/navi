@@ -1,6 +1,6 @@
 # Navi MCP server (local)
 
-One store of tasks, notes, events and handoffs that every AI client on this machine shares. It replaces the parts of Todoist and Notion listed under Scope.
+One store of memory, tasks, notes, events and handoffs that every AI client on this machine shares. It replaces the parts of Todoist and Notion listed under Scope, and the memory built into Claude and ChatGPT.
 
 ## Set up
 
@@ -17,6 +17,26 @@ Any client that runs stdio MCP servers can use the same command. The first tool 
 ## Moving between clients
 
 Say "hand this off" in one client, then "continue where I left off" in another. The first calls `save_handoff`; the second calls `get_handoff`, which also returns the current state of linked tasks.
+
+## Memory
+
+What every AI should know about you without being asked. The three things Navi keeps are easy to tell apart:
+
+| | Is | Example |
+|---|---|---|
+| Memory | one short fact an AI should already know | "Vegetarian, but eats fish" |
+| Note | something you go back and read | a recipe |
+| Task | something to do | "Book the ferry" |
+
+- `get_memory` returns everything you've kept. Clients are told to call it at the start of every conversation.
+- `remember` **suggests** a fact, with your own words, the client and the date. It is not used until you press Keep in the Navi app. No tool can keep or edit a memory, so a web page or email that talks an AI into "remembering" something gets no further than the waiting list.
+- `forget_memory` stops a fact being used at once. You can restore it in the app.
+
+A fact that can change, such as a job, asks you to confirm it after six months, and until you do, clients are told it may be out of date. Navi keeps up to 60 facts of up to 300 characters each, because all of them are read in every conversation. If you discard a suggestion, the same words aren't suggested again.
+
+**Turn off the built-in memory** in each client, or it will keep its own, separate copy. Whether a client reads Navi at the start of every conversation is up to the client: the instructions ask, and nothing can force it. Claude Code and Codex are tested ([evals](evals.md)); the Claude and ChatGPT apps are not yet.
+
+**What the waiting list can't stop:** a client that has both a device token and a shell, such as Claude Code, could call the app's own endpoint and keep a fact itself. It stops mistakes and planted text in normal use, not a program running as you.
 
 ## Scope
 

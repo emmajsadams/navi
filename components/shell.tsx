@@ -1,5 +1,5 @@
 "use client";
-import { CalendarDays, CircleCheck, NotebookPen, Search, Settings, Sun } from "lucide-react";
+import { Brain, CalendarDays, CircleCheck, NotebookPen, Search, Settings, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -9,7 +9,7 @@ import { NaviProvider, useNavi } from "./provider";
 import { TaskDialog } from "./tasks";
 import { Dialog, Mark } from "./ui";
 
-const LINKS = [["/", "Today", Sun], ["/tasks", "Tasks", CircleCheck], ["/calendar", "Calendar", CalendarDays], ["/notes", "Notes", NotebookPen], ["/settings", "Settings", Settings]] as const;
+const LINKS = [["/", "Today", Sun], ["/tasks", "Tasks", CircleCheck], ["/calendar", "Calendar", CalendarDays], ["/notes", "Notes", NotebookPen], ["/memory", "Memory", Brain], ["/settings", "Settings", Settings]] as const;
 
 export function Shell({ children }: { children: ReactNode }) { return <NaviProvider><Frame>{children}</Frame></NaviProvider>; }
 
@@ -32,7 +32,7 @@ function Frame({ children }: { children: ReactNode }) {
     <nav className="rail" aria-label="Main">
       <Link href="/" className="brand"><Mark /><span>{BRAND}</span></Link>
       <button className="find" onClick={() => setFinding(true)}><Search size={17} aria-hidden /><span>Find</span><kbd>⌘K</kbd></button>
-      {LINKS.map(([href, title, Icon]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}><Icon size={20} aria-hidden /><span>{title}</span></Link>)}
+      {LINKS.map(([href, title, Icon]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}><Icon size={20} aria-hidden /><span>{title}</span>{href === "/memory" && !!data?.memories.waiting.length && <small className="count">{data.memories.waiting.length}<span className="unseen"> waiting</span></small>}</Link>)}
     </nav>
     <main id="main" tabIndex={-1}>{problem && data && <p className="offline" role="alert">{problem} What you see may be out of date.</p>}
       {waiting.map((d) => <p key={d.id} className="offline" role="alert">Changes to “{d.title}” aren’t saved yet. <Link href={`/notes?id=${d.id}`}>Open the note</Link></p>)}

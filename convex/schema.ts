@@ -109,6 +109,21 @@ export default defineSchema({
     hash: v.string(), // SHA-256, so adding the same file twice keeps one copy
   }).index("by_owner", ["owner"]).index("by_hash", ["owner", "hash"]).index("by_storage", ["storageId"]),
 
+  // Short facts about the owner. One that is not kept yet is only a suggestion, and AI clients never see it.
+  memories: defineTable({
+    owner: v.string(),
+    text: v.string(),
+    quote: v.optional(v.string()), // the owner's own words, as the client that suggested it gave them
+    from: v.string(), // that client, or "you"
+    mayChange: v.boolean(), // such as a job or a city: ask again after a while
+    kept: v.boolean(),
+    replaces: v.optional(v.id("memories")), // hidden once this one is kept
+    confirmedAt: v.number(),
+    forgottenAt: v.optional(v.number()),
+    updatedAt: v.number(),
+    version: v.number(),
+  }).index("by_owner", ["owner", "forgottenAt"]),
+
   handoffs: defineTable({
     owner: v.string(),
     goal: v.string(),

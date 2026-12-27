@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { date, fail, getOwned, list as strings, log, ownedIds, requireOwner, text } from "./model";
 import { view as taskView } from "./tasks";
 import { view as eventView } from "./events";
+import { known, lists as memoryLists } from "./memories";
 import { syncCard } from "./notes";
 
 const itemType = v.union(v.literal("task"), v.literal("note"), v.literal("event"));
@@ -26,6 +27,7 @@ export const overview = query({ args: { today: v.string() }, handler: async (ctx
   const projects: Record<string, number> = {};
   for (const t of tasks) if (t.project) projects[t.project] = (projects[t.project] ?? 0) + 1;
   return {
+    aboutUser: await known(ctx, owner),
     openTasks: tasks.length, overdue: due((d) => d < today), dueToday: due((d) => d === today),
     projects: Object.entries(projects).map(([name, openTasks]) => ({ name, openTasks })),
     noteFolders: [...new Set(notes.flatMap((n) => n.folder ?? []))].sort(),
@@ -111,5 +113,6 @@ export const exportAll = query({ args: {}, handler: async (ctx) => {
     notes: notes.map((n) => ({ id: n._id, title: n.title, body: n.body, folder: n.folder ?? null, tags: n.tags, version: n.version, trashed: n.trashedAt !== undefined })),
     handoffs: handoffs.map(handoffView),
     events: events.map(eventView),
+    memories: await memoryLists(ctx, owner),
   };
 }});

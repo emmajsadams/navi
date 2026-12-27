@@ -18,7 +18,7 @@ type Navi = {
 };
 const Context = createContext<Navi | null>(null);
 export function useNavi() { const value = useContext(Context); if (!value) throw new Error("Missing NaviProvider"); return value; }
-const READS = new Set(["snapshot", "note", "notes", "events", "event", "feeds"]);
+const READS = new Set(["snapshot", "note", "notes", "events", "event", "feeds", "memories"]);
 let leaving = false; // signed out: drafts are kept on this device, so there is nothing to warn about
 
 export function NaviProvider({ children }: { children: ReactNode }) {
