@@ -78,6 +78,7 @@ test("the owner makes a read-only token in Settings, an app uses it, and revokin
   expect(token).toMatch(/^navi_[A-Za-z0-9_-]{43}$/);
   expect((await sent).postData()).not.toContain(token);
   await expect(page.getByRole("textbox", { name: "Command for Claude Code" })).toHaveValue(new RegExp(token));
+  await expect(page.getByRole("group", { name: "New access token" })).toBeFocused(); // so a screen reader reads it out
   await fits(page);
   await page.screenshot({ path: `test-results/token-made-${project}.png`, fullPage: true, mask: [page.getByRole("textbox", { name: "Access token" }), page.getByRole("textbox", { name: "Command for Claude Code" })] });
 
@@ -92,17 +93,47 @@ test("the owner makes a read-only token in Settings, an app uses it, and revokin
   await expect(page.getByText(name)).toHaveCount(0);
   expect((await mcp(token, "get_overview")).status()).toBe(401);
 });
+test.describe("when the server has trouble", () => {
+  test.use({ expectedError: /50[02]/ });
+  test("the token list says it could not load, and a token whose answer got lost is still listed", async ({ page }) => {
+    const name = `Lost ${test.info().project.name} ${Date.now()}`;
+    let failing = true;
+    await page.route("**/api/navi", async (route) => {
+      const { fn } = route.request().postDataJSON() as { fn: string };
+      if (fn === "tokens" && failing) return route.fulfill({ status: 500, json: { error: "Something went wrong" } });
+      if (fn === "createToken") { await route.fetch(); return route.fulfill({ status: 502, json: { error: "Navi can’t be reached" } }); }
+      return route.continue();
+    });
+    await page.goto("/sign-in");
+    await page.getByRole("link", { name: "Sign in" }).click();
+    await page.getByRole("link", { name: "owner@example.com" }).click();
+    await expect(page.locator(".today-head")).toBeVisible();
+    await page.goto("/settings");
+    await expect(page.getByText("Your tokens couldn’t be loaded")).toBeVisible();
+    await fits(page);
+    failing = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { name: "Signed-in browsers" })).toBeVisible();
+    await expect(page.getByText("Your tokens couldn’t be loaded")).toHaveCount(0);
+    await page.getByLabel("Name").fill(name);
+    await page.getByRole("button", { name: "Make a token" }).click();
+    page.on("dialog", (d) => void d.accept());
+    await page.getByRole("button", { name: `Revoke ${name}` }).click();
+    await expect(page.getByRole("button", { name: `Revoke ${name}` })).toHaveCount(0);
+  });
+});
 test.describe("signed in with a token", () => {
   test.use({ expectedError: /403/ });
   test("a browser that got in with a token cannot make more", async ({ page }) => {
-    const token = `navi_${randomBytes(32).toString("base64url")}`;
-    await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(token), subject: `eval-${randomUUID()}`, name: "e2e", timeZone: "America/Los_Angeles" }));
+    const token = `navi_${randomBytes(32).toString("base64url")}`, name = `e2e ${randomUUID()}`;
+    await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(token), subject: `eval-${randomUUID()}`, name, timeZone: "America/Los_Angeles" }));
     await page.goto(`/sign-in#${token}`);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.locator(".today-head")).toBeVisible();
     await page.goto("/settings");
     await expect(page.getByText("sign in again with your account")).toBeVisible();
     await expect(page.getByRole("button", { name: "Make a token" })).toHaveCount(0);
+    await admin("run", "tokens:revoke", JSON.stringify({ name }));
   });
 });
 test.describe("the MCP address in a browser", () => {

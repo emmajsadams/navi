@@ -107,14 +107,17 @@ export const mine = internalQuery({ args: { session: v.id("accessTokens") }, han
   })).sort((a, b) => Number(a.kind === "browser") - Number(b.kind === "browser"));
 }});
 const MOST = 50;
+/** The hidden joiner inside emoji such as 👩‍💻. */
+const JOINED = /(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]?)\u200D(?=\p{Extended_Pictographic})/gu;
 export const make = internalMutation({
   args: { session: v.id("accessTokens"), hash: v.optional(v.any()), name: v.optional(v.any()), readOnly: v.optional(v.any()), days: v.optional(v.any()) },
   handler: async (ctx, args) => {
     const session = await manager(ctx, args.session);
     if (!session) return null;
-    if (!/^[0-9a-f]{64}$/.test(String(args.hash))) fail("hash must be SHA-256 hex; never send the token itself");
-    const name = text(String(args.name ?? ""), "Name", 60);
-    if (/\p{C}/u.test(name)) fail("Name can’t have line breaks or hidden characters");
+    if (typeof args.hash !== "string" || !/^[0-9a-f]{64}$/.test(args.hash)) fail("hash must be SHA-256 hex; never send the token itself");
+    const name = text(typeof args.name === "string" ? args.name : "", "Name", 60);
+    if (/\p{C}/u.test(name.replace(JOINED, ""))) fail("Name can’t have line breaks or hidden characters");
+    if (name.toLowerCase() === "web") fail("Choose another name. “web” means your signed-in browsers");
     if (typeof args.readOnly !== "boolean") fail("Choose what this token can do");
     if (args.days !== null && !(Number.isInteger(args.days) && args.days >= 1 && args.days <= 365)) fail("A token can last 1 to 365 days, or until you revoke it");
     if (await ctx.db.query("accessTokens").withIndex("by_hash", (q) => q.eq("hash", args.hash)).first()) fail("Something went wrong. Try again");
