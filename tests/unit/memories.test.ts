@@ -143,11 +143,65 @@ test("the web app's list has memories, and hears about changes", async () => {
   await (await connect()).ok("remember", { fact: "Plays chess" });
   expect((await owner().query(api.web.snapshot, { stamp: first.stamp }))!.memories.waiting).toHaveLength(1);
 });
-test("the route Navi's own apps use can keep a memory; MCP on the same token can't", async () => {
+// tests/e2e/app.spec.ts keeps one through the same address.
+test("the address Navi's own apps use offers only what is listed; MCP on the same token can't keep a memory", async () => {
   const token = `navi_${"a".repeat(43)}`;
   await db.mutation(internal.tokens.create, { hash: await sha256(token), subject: "me", name: "phone", timeZone: "UTC" });
   const mcp = await db.fetch("/mcp", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "keepMemory", arguments: { id: "x" } } }) });
   expect(await mcp.text()).toMatch(/not found/i);
   const app = await db.fetch("/app", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ fn: "suggest", args: {} }) });
   expect(app.status).toBe(400);
+});
+test("a read-only device sees only what is kept", async () => {
+  const me = owner(), reader = owner("emma", { access: "read" });
+  await me.mutation(api.memories.add, { text: "Is vegetarian" });
+  await me.mutation(api.memories.suggest, { text: "Plays chess", actor: "a" });
+  await me.mutation(api.memories.setForgotten, { id: (await me.mutation(api.memories.add, { text: "Has a dog" })).id, forgotten: true });
+  for (const answer of [await reader.query(api.memories.list, {}), (await reader.query(api.web.snapshot, {}))!.memories, (await reader.query(api.workspace.exportAll, {})).memories])
+    expect(answer).toMatchObject({ waiting: [], kept: [{ text: "Is vegetarian" }], forgotten: [] });
+});
+test("the same fact is never kept twice", async () => {
+  const ai = await connect(), me = owner();
+  // Suggested, then typed by hand: that keeps the suggestion.
+  const veg = await ai.ok("remember", { fact: "Is vegetarian" });
+  expect((await me.mutation(api.memories.add, { text: "is vegetarian." })).id).toBe(veg.id);
+  expect(await all()).toMatchObject({ waiting: [], kept: [{ from: "claude" }] });
+  // Forgotten, suggested again and kept: the old one can't come back beside it.
+  const dog = await me.mutation(api.memories.add, { text: "Has a dog" });
+  await me.mutation(api.memories.setForgotten, { id: dog.id, forgotten: true });
+  const again = await ai.ok("remember", { fact: "Has a dog" });
+  await expect(me.mutation(api.memories.setForgotten, { id: dog.id, forgotten: false })).rejects.toThrow("already waiting");
+  await me.mutation(api.memories.keep, { id: again.id });
+  await expect(me.mutation(api.memories.setForgotten, { id: dog.id, forgotten: false })).rejects.toThrow("already remembers");
+  // Edited into one that is already there.
+  const coffee = await me.mutation(api.memories.add, { text: "Likes coffee" }), tea = await ai.ok("remember", { fact: "Likes tea" });
+  await expect(me.mutation(api.memories.update, { id: coffee.id, text: "Has a dog" })).rejects.toThrow("already remembers");
+  await expect(me.mutation(api.memories.update, { id: tea.id, text: "Has a dog", keep: true })).rejects.toThrow("already remembers");
+  await me.mutation(api.memories.update, { id: coffee.id, text: "Likes tea" });
+  await expect(me.mutation(api.memories.keep, { id: tea.id })).rejects.toThrow("already remembers");
+  expect(texts((await all()).kept).sort()).toEqual(["Has a dog", "Is vegetarian", "Likes tea"]);
+});
+test("a replacement is not lost when two suggestions overlap", async () => {
+  const me = owner(), york = await me.mutation(api.memories.add, { text: "Lives in York" });
+  const ai = await connect(), leeds = await ai.ok("remember", { fact: "Lives in Leeds" });
+  expect(await ai.ok("remember", { fact: "Lives in Leeds", replaces: york.id })).toMatchObject({ id: leeds.id, status: "waiting" });
+  const bath = await ai.ok("remember", { fact: "Lives in Bath", replaces: york.id });
+  await me.mutation(api.memories.keep, { id: leeds.id });
+  expect(texts((await all()).kept)).toEqual(["Lives in Leeds"]);
+  expect((await all()).waiting).toMatchObject([{ id: bath.id, replaces: { text: "Lives in Leeds" } }]);
+  await me.mutation(api.memories.keep, { id: bath.id });
+  expect(texts((await all()).kept)).toEqual(["Lives in Bath"]);
+});
+test("every forgotten memory can be found, and restoring respects the limit on waiting", async () => {
+  const me = owner(), ai = await connect(), ids: string[] = [];
+  for (let i = 0; i < 105; i++) { const { id } = await ai.ok("remember", { fact: `Old ${i}` }); await me.mutation(api.memories.setForgotten, { id, forgotten: true }); ids.push(id); }
+  expect((await all()).forgotten).toHaveLength(105);
+  for (let i = 0; i < 30; i++) await ai.ok("remember", { fact: `New ${i}` });
+  await expect(me.mutation(api.memories.setForgotten, { id: ids[0], forgotten: false })).rejects.toThrow("already waiting");
+});
+test("clients are told when a fact was last confirmed, not since when it is true", async () => {
+  await owner().mutation(api.memories.add, { text: "Lives in York" });
+  const [fact] = (await (await connect()).ok("get_memory")).aboutUser;
+  expect(fact.lastConfirmed).toMatch(/^\d{4}-\d\d-\d\d$/);
+  expect(fact).not.toHaveProperty("since");
 });

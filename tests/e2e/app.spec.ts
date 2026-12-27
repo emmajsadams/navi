@@ -741,5 +741,23 @@ test.describe("memory", () => {
     const ask = (headers: Record<string, string>) => page.request.post("/api/app", { headers, data: { fn: "memories" } });
     expect((await ask({})).status()).toBe(401);
     expect(await (await ask({ authorization: `Bearer ${device.token}` })).json()).toEqual({ value: { waiting: [], kept: [], forgotten: [] } });
+    // What those apps do when Keep is pressed.
+    const { id } = await ai(device.token, "remember", { fact: "Plays chess" });
+    expect((await ai(device.token, "get_memory")).aboutUser).toEqual([]);
+    const kept = await page.request.post("/api/app", { headers: { authorization: `Bearer ${device.token}` }, data: { fn: "keepMemory", args: { id, expectedVersion: 1 } } });
+    expect(kept.status()).toBe(200);
+    expect((await ai(device.token, "get_memory")).aboutUser).toMatchObject([{ fact: "Plays chess" }]);
+  });
+  test("an edit survives the memory being forgotten somewhere else", async ({ page, device }) => {
+    const made = await device.call<{ id: string }>("addMemory", { text: "Likes tea" });
+    await page.goto("/memory");
+    await page.getByRole("button", { name: "Edit: Likes tea" }).click();
+    await page.getByLabel("Fact").fill("Likes green tea");
+    await ai(device.token, "forget_memory", { id: made.id });
+    await expect(page.getByText("This was forgotten somewhere else")).toBeVisible({ timeout: 8000 });
+    await fits(page);
+    await page.getByRole("button", { name: "Save as new" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect((await device.call<MemoryLists>("memories")).kept).toMatchObject([{ text: "Likes green tea" }]);
   });
 });
