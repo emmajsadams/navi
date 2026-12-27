@@ -18,10 +18,6 @@ struct TodayView: View {
         .alert("That didn't work", isPresented: Binding { store.failure != nil } set: { if !$0 { store.failure = nil } }, presenting: store.failure) { _ in
             Button("OK") {}
         } message: { Text($0) }
-        .alert("Not added", isPresented: Binding { store.addProblem != nil } set: { if !$0 { store.addProblem = nil } }, presenting: store.addProblem) { _ in
-            Button("Try again") { Task { await store.sendUnsent() } }
-            Button("Discard", role: .destructive) { store.discardUnsent() }
-        } message: { Text("\(store.unsent?.title ?? "")\n\n\($0)") }
     }
 
     private func list(_ snapshot: WatchSnapshot) -> some View {
@@ -33,6 +29,7 @@ struct TodayView: View {
                     if let at = snapshot.lastSync { Text("Showing tasks from \(at.formatted(.relative(presentation: .named))).").foregroundStyle(.secondaryText) }
                 }.font(.footnote).listRowBackground(Color.clear)
             }
+            ForEach(store.unsent) { UnsentRow(new: $0) }
             Section {
                 if due.today.isEmpty { Text("Nothing due today").foregroundStyle(.secondaryText).panel() }
                 ForEach(due.today) { TaskRow(task: $0, today: store.today) }
@@ -44,6 +41,7 @@ struct TodayView: View {
         }
         .scrollContentBackground(.hidden)
         .animation(.default, value: snapshot.tasks)
+        .animation(.default, value: store.unsent)
         .safeAreaInset(edge: .bottom) { if let undo = store.undo { UndoBar(undo: undo) } }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { AddButton() } }
     }
@@ -93,6 +91,25 @@ private struct TaskRow: View {
 
     private var details: [String] {
         [task.remindAt.map { Day.reminderLabel($0, dueDate: task.dueDate, today: today) }, task.recurrence?.label, task.project].compactMap { $0 }
+    }
+}
+
+/// A new task on its way, or one that didn't get there.
+private struct UnsentRow: View {
+    @Environment(WatchStore.self) private var store
+    let new: WatchStore.NewTask
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(new.title).foregroundStyle(.primaryText)
+            Text(new.problem == nil ? "Adding…" : "Not added").font(.footnote).foregroundStyle(new.problem == nil ? .secondaryText : .overdue)
+            if new.problem != nil {
+                HStack {
+                    Button("Try again") { Task { await store.retry(new) } }.foregroundStyle(.tint)
+                    Spacer()
+                    Button("Discard") { store.discard(new) }.foregroundStyle(.secondaryText)
+                }.buttonStyle(.plain).font(.footnote.weight(.semibold)).frame(minHeight: 32)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4).panel()
     }
 }
 

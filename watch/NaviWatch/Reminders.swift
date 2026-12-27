@@ -1,5 +1,6 @@
 import Foundation
 import UserNotifications
+import WatchKit
 
 /// Schedules reminders on the watch, so they go off when the iPhone is elsewhere. They have the same identifiers as the
 /// iPhone's, so the system can tell the two are one reminder. Reminders that came due before a sync are left to the iPhone.
@@ -12,7 +13,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     func start() {
         center.delegate = self
         center.setNotificationCategories([UNNotificationCategory(identifier: "task", actions: [
-            UNNotificationAction(identifier: "done", title: "Mark done"),
+            // Opens the app: the watch can only reach the iPhone from an app that is open.
+            UNNotificationAction(identifier: "done", title: "Mark done", options: .foreground),
             UNNotificationAction(identifier: "snooze", title: "Remind me in 1 hour"),
         ], intentIdentifiers: [])])
     }
@@ -36,7 +38,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         guard snapshot.isConnected else { center.removeAllPendingNotificationRequests(); center.removeAllDeliveredNotifications(); return }
         let plan = ReminderPlan(tasks: snapshot.tasks, known: [], now: Date())
         // The demo asks only when a test wants reminders, so the question isn't in the way of the others.
-        let mayAsk = !WatchStore.shared.isDemo || CommandLine.arguments.contains("-reminder")
+        // Never from the background, where nobody sees the question. Opening the app syncs again.
+        let mayAsk = WKApplication.shared().applicationState == .active && (!WatchStore.shared.isDemo || CommandLine.arguments.contains("-reminder"))
         if mayAsk, !plan.upcoming.isEmpty { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
         let wanted = Set(plan.upcoming.map { Self.prefix + $0.id })
         func isOutdated(_ request: UNNotificationRequest) -> Bool { (request.content.userInfo["keys"] as? [String]).map { !plan.isCurrent($0) } ?? false }
@@ -89,6 +92,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             await add("failed:\(task)", content, after: nil)
         }
     }
+    /// The task is done after all.
+    func clearFailure(task: String) { center.removeDeliveredNotifications(withIdentifiers: ["failed:\(task)"]) }
     private func add(_ id: String, _ content: UNNotificationContent, after seconds: Double?) async {
         let trigger = seconds.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }
         try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))

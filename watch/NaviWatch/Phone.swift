@@ -84,8 +84,8 @@ struct DemoPhone: Phone {
                 let task: [String: JSONValue] = ["title": .string("Stretch"), "dueDate": .string(Day.string(Date())), "remindAt": .string(reminder)]
                 _ = try await api.call("create_tasks", ["tasks": .array([.object(task)])])
             }
-            let task = try await api.perform(request).first
-            return WatchReply(snapshot: try await snapshot(), task: task)
+            let version = try await api.perform(request).first?.version
+            return WatchReply(snapshot: try await snapshot(), version: version)
         } catch { return WatchReply(snapshot: try await snapshot(), problem: error.localizedDescription, isUnsure: error as? NaviError == .unreachable) }
     }
 }

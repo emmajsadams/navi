@@ -19,13 +19,23 @@ final class WatchAnswerTests: XCTestCase {
         XCTAssertFalse(store.tasks.contains { $0.id == "2" }, "the phone's own list changes too")
         XCTAssertNil(store.undo, "the watch offers undo, not the phone")
 
-        let back = await store.answer(.undo(invoice, version: done.task!.version))
+        let back = await store.answer(.undo(invoice, version: done.version!))
         XCTAssertEqual(back.snapshot.tasks.first { $0.id == "2" }?.dueDate, invoice.dueDate)
         XCTAssertEqual(store.tasks.first { $0.id == "2" }?.description, "Use the new template.", "undo keeps what the watch never saw")
 
         let made = await store.answer(.create(title: "Buy stamps", dueDate: invoice.dueDate!, requestId: "r"))
-        XCTAssertEqual(made.task?.title, "Buy stamps")
+        XCTAssertTrue(made.snapshot.tasks.contains { $0.title == "Buy stamps" })
         XCTAssertGreaterThanOrEqual(changes, 4)
+    }
+
+    @MainActor func testAnAnswerLeavesOutWhatTheWatchDoesNotShow() async throws {
+        let store = Store(api: DemoAPI())
+        await store.refresh()
+        let invoice = store.tasks.first { $0.id == "2" }!
+        XCTAssertFalse(invoice.description.isEmpty)
+        let reply = await store.answer(.complete(id: "2", version: invoice.version))
+        XCTAssertNil(reply.problem)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(reply), as: UTF8.self).contains(invoice.description))
     }
 
     @MainActor func testAFailureAnswersWithTheProblemAndTheTasks() async {

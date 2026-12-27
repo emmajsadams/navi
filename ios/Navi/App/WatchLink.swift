@@ -27,8 +27,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     private func answer(_ request: WatchRequest) async -> WatchReply {
         // The watch wakes this app in the background. Ask for enough time to finish.
-        let time = UIApplication.shared.beginBackgroundTask(withName: "watch")
-        defer { UIApplication.shared.endBackgroundTask(time) }
+        var time = UIBackgroundTaskIdentifier.invalid
+        func end() { UIApplication.shared.endBackgroundTask(time); time = .invalid }
+        time = UIApplication.shared.beginBackgroundTask(withName: "watch") { end() } // iOS closes an app that runs over
+        defer { end() }
         return await Store.shared.answer(request)
     }
 

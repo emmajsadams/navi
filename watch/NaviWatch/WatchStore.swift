@@ -20,9 +20,14 @@ final class WatchStore {
     private(set) var undo: Undo?
 
     /// A new task that is not confirmed saved. Its text is kept, so it can be sent again.
-    struct NewTask: Equatable { var title: String; var dueDate: String; var requestId = UUID().uuidString }
-    private(set) var unsent: NewTask?
-    var addProblem: String?
+    struct NewTask: Equatable, Identifiable {
+        var title: String, dueDate: String
+        /// Stays the same across retries, so none of them makes a duplicate.
+        var id = UUID().uuidString
+        /// Nil while it is being sent.
+        var problem: String?
+    }
+    private(set) var unsent: [NewTask] = []
 
     let isDemo: Bool
     private let phone: Phone
@@ -48,7 +53,8 @@ final class WatchStore {
         let old = snapshot
         snapshot = new
         dayMayHaveChanged()
-        if !new.isConnected { undo = nil; unsent = nil; addProblem = nil }
+        if !new.isConnected { undo = nil; unsent = [] }
+        if let synced = new.lastSync, synced > old?.lastSync ?? .distantPast { problem = nil }
         guard saves else { return }
         SavedTasks(snapshot: new, isDemo: isDemo).save()
         if old?.tasks != new.tasks || old?.leftOut != new.leftOut || old?.isConnected != new.isConnected { WidgetCenter.shared.reloadAllTimelines() }
@@ -64,18 +70,19 @@ final class WatchStore {
     }
 
     @discardableResult
-    private func ask(_ request: WatchRequest) async throws -> NaviTask? {
+    private func ask(_ request: WatchRequest) async throws -> Int? {
         let reply = try await phone.ask(request)
         receive(reply.snapshot)
         if let problem = reply.problem { throw PhoneProblem(message: problem, isUnsure: reply.isUnsure) }
-        return reply.task
+        return reply.version
     }
 
     // MARK: Changing
 
     func complete(_ task: NaviTask) async throws {
-        guard let after = try await ask(.complete(id: task.id, version: task.version)) else { return }
-        offerUndo(Undo(task: task, version: after.version))
+        let version = try await ask(.complete(id: task.id, version: task.version))
+        if saves { Reminders.shared.clearFailure(task: task.id) }
+        if let version { offerUndo(Undo(task: task, version: version)) }
     }
     private func offerUndo(_ offer: Undo) {
         undo = offer
@@ -99,17 +106,27 @@ final class WatchStore {
         let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         dayMayHaveChanged()
-        unsent = NewTask(title: title, dueDate: today)
-        await sendUnsent()
+        let new = NewTask(title: title, dueDate: today)
+        unsent.append(new)
+        await send(new)
     }
-    func sendUnsent() async {
-        guard let new = unsent else { return }
+    func retry(_ new: NewTask) async {
+        guard let index = unsent.firstIndex(of: new), new.problem != nil else { return }
+        unsent[index].problem = nil
+        await send(new)
+    }
+    func discard(_ new: NewTask) { unsent.removeAll { $0.id == new.id } }
+
+    private func send(_ new: NewTask) async {
         do {
-            try await ask(.create(title: new.title, dueDate: new.dueDate, requestId: new.requestId))
-            if unsent == new { unsent = nil }
-        } catch { if unsent == new { addProblem = error.localizedDescription } }
+            try await ask(.create(title: new.title, dueDate: new.dueDate, requestId: new.id))
+            discard(new)
+        } catch {
+            guard let index = unsent.firstIndex(where: { $0.id == new.id }) else { return } // the phone was disconnected meanwhile
+            unsent[index].problem = error.localizedDescription
+            failure = "\(new.title)\n\n\(error.localizedDescription)"
+        }
     }
-    func discardUnsent() { unsent = nil }
 
     /// A reminder may be old. If the task moved since, say so rather than complete the wrong occurrence.
     func completeFromReminder(taskId: String, keys: [String]) async throws {

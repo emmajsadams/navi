@@ -81,11 +81,36 @@ final class WatchTests: XCTestCase {
         let store = WatchStore(phone: LostReply())
         await store.refresh()
         await store.add("  Buy stamps ")
-        XCTAssertEqual(store.unsent?.title, "Buy stamps")
-        XCTAssertEqual(store.addProblem, PhoneProblem.silent.message)
-        await store.sendUnsent()
-        XCTAssertNil(store.unsent)
+        XCTAssertEqual(store.unsent.map(\.title), ["Buy stamps"])
+        XCTAssertEqual(store.unsent.first?.problem, PhoneProblem.silent.message)
+        XCTAssertNotNil(store.failure)
+        await store.retry(store.unsent[0])
+        XCTAssertEqual(store.unsent, [])
         XCTAssertEqual(store.due.today.filter { $0.title == "Buy stamps" }.count, 1)
+    }
+
+    @MainActor func testTwoFailedAddsAreBothKept() async {
+        let store = WatchStore(phone: SlowFailure())
+        await store.refresh()
+        let first = Task { await store.add("First") }
+        try? await Task.sleep(for: .milliseconds(50))
+        await store.add("Second")
+        await first.value
+        XCTAssertEqual(store.unsent.map(\.title), ["First", "Second"])
+        XCTAssertTrue(store.unsent.allSatisfy { $0.problem == PhoneProblem.away.message })
+        store.discard(store.unsent[0])
+        XCTAssertEqual(store.unsent.map(\.title), ["Second"])
+    }
+
+    @MainActor func testNewsFromThePhoneClearsAnOldProblem() async {
+        let store = WatchStore(phone: Unreachable())
+        store.receive(WatchSnapshot(tasks: [], isConnected: true, lastSync: now, now: now))
+        await store.refresh()
+        XCTAssertNotNil(store.problem)
+        store.receive(WatchSnapshot(tasks: [], isConnected: true, lastSync: now, now: now.addingTimeInterval(1)))
+        XCTAssertNotNil(store.problem, "the phone has heard nothing new")
+        store.receive(WatchSnapshot(tasks: [], isConnected: true, lastSync: now.addingTimeInterval(2), now: now.addingTimeInterval(2)))
+        XCTAssertNil(store.problem)
     }
 
     @MainActor func testAFailedCompleteKeepsTheTask() async {
@@ -176,5 +201,19 @@ private actor LostReply: Phone {
         case .complete: throw PhoneProblem.away
         default: return try await phone.ask(request)
         }
+    }
+}
+
+private struct Unreachable: Phone {
+    func ask(_ request: WatchRequest) async throws -> WatchReply { throw PhoneProblem.away }
+}
+
+/// Every add fails, but only after a while, as when Tailscale is off.
+private struct SlowFailure: Phone {
+    let phone = DemoPhone()
+    func ask(_ request: WatchRequest) async throws -> WatchReply {
+        guard case .create = request else { return try await phone.ask(request) }
+        try await Task.sleep(for: .milliseconds(200))
+        throw PhoneProblem.away
     }
 }

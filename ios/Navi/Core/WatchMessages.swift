@@ -47,8 +47,8 @@ enum WatchRequest: Codable, Equatable, Sendable {
 
 struct WatchReply: Codable, Sendable {
     var snapshot: WatchSnapshot
-    /// The task as it is after the change.
-    var task: NaviTask?
+    /// The changed task's new version, which undo needs. The task itself could be private and too big to send.
+    var version: Int?
     var problem: String?
     /// The change may have been saved even though there was a problem.
     var isUnsure = false

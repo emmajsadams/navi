@@ -51,6 +51,22 @@ final class WatchUITests: XCTestCase {
         XCTAssertTrue(row("Send the invoice").waitForExistence(timeout: 5))
     }
 
+    @MainActor func testAFailedAddIsKept() {
+        start("-demo", "-offline")
+        XCTAssertTrue(app.buttons["Add task"].waitForExistence(timeout: 30))
+        app.buttons["Add task"].tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+        app.typeText("Buy stamps")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["That didn't work"].waitForExistence(timeout: 10))
+        app.buttons["OK"].tap()
+        XCTAssertTrue(row("Not added").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Try again"].exists)
+        shot("8-not-added")
+        app.buttons["Discard"].tap()
+        XCTAssertTrue(row("Not added").waitForNonExistence(timeout: 5))
+    }
+
     @MainActor func testWithoutAPhoneItExplainsHowToConnect() {
         start()
         XCTAssertTrue(app.staticTexts["Connect on your iPhone"].waitForExistence(timeout: 30))
