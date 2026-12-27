@@ -514,5 +514,18 @@ test("a browser that signed in when the app was called Luma stays signed in and 
   await expect.poll(async () => (await call("note", { id })).body).toBe("Typed before the rename");
   expect((await context.cookies()).map((c) => c.name)).toEqual(["navi_session"]);
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("unsaved")))).toEqual([]);
+
+  // Signing in from a link while the old cookie is still there must not leave it behind to undo signing out.
+  await context.clearCookies();
+  await context.addCookies([{ name: "luma_session", value: token, url: "http://127.0.0.1:3101", httpOnly: true, sameSite: "Lax" }]);
+  await page.goto(`/sign-in#${token}`);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator(".today-head")).toBeVisible();
+  expect((await context.cookies()).map((c) => c.name)).toEqual(["navi_session"]);
+  await context.addCookies([{ name: "luma_session", value: token, url: "http://127.0.0.1:3101", httpOnly: true, sameSite: "Lax" }]);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/sign-in/);
+  expect(await context.cookies()).toEqual([]);
   await context.close();
 });

@@ -18,7 +18,7 @@ pnpm navi:token web laptop   # prints a link that signs a browser in
 - Claude Code, Codex and other AI clients over MCP: [docs/mcp.md](docs/mcp.md), tested by [`pnpm evals`](docs/evals.md)
 - iPhone app: [docs/ios.md](docs/ios.md)
 
-This was called Luma until December 2026. To move a checkout set up before then, run `pnpm navi:from-luma`, then `pnpm navi:install`. It keeps your data, backups and signed-in devices; add the MCP server to your AI clients again under its new name.
+This was called Luma until December 2026. To move a checkout set up before then, run `pnpm navi:from-luma`, move the folder if you want to, then run `pnpm navi:install`. It makes a backup first and keeps your data, backups and signed-in devices. AI clients that start the MCP server from this folder must be [added again](docs/mcp.md) and restarted.
 
 ## Quality checks
 

@@ -10,6 +10,7 @@ export function siteUrl() {
 }
 export const setupAvailable = () => siteUrl() !== null;
 export const SESSION = "navi_session";
+export const OLD_SESSION = "luma_session"; // before the app was renamed
 /** Tokens made before the app was renamed start with luma_ and still work. */
 export const TOKEN = /^(?:navi|luma)_[A-Za-z0-9_-]{43}$/;
 

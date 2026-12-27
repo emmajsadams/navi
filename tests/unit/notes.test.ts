@@ -94,3 +94,25 @@ test("data saved when the app was called Luma moves to its owner's new id, and n
   expect((await before.query(api.notes.find, {})).notes).toHaveLength(0);
   expect((await other.query(api.notes.get, { id: theirs.id })).title).toBe("Theirs");
 });
+test("every table with an owner is moved to the new id, in as many steps as it takes", async () => {
+  const from = "https://mcp.luma.invalid|me", owned = Object.entries(schema.tables).filter(([, t]) => "owner" in (t.validator as unknown as { fields: object }).fields).map(([name]) => name);
+  expect(owned).toHaveLength(8);
+  await db.run(async (ctx) => {
+    const base = { owner: from, title: "T", updatedAt: 1, version: 1 }, storageId = await ctx.storage.store(new Blob(["x"]));
+    const noteId = await ctx.db.insert("notes", { ...base, body: "", tags: [], searchText: "" });
+    for (let i = 0; i < 120; i++) {
+      await ctx.db.insert("tasks", { ...base, description: "", status: "todo", priority: 4, labels: [], noteIds: [], searchText: "" });
+      await ctx.db.insert("events", { ...base, description: "", location: "", allDay: true, start: "2026-01-01", end: "2026-01-01", timeZone: "UTC" });
+      await ctx.db.insert("activity", { owner: from, actor: "a", action: "b", itemId: "c", title: "d" });
+    }
+    await ctx.db.insert("noteCards", { ...base, noteId, tags: [], preview: "" });
+    await ctx.db.insert("files", { owner: from, storageId, name: "f", type: "t", size: 1, hash: "h" });
+    await ctx.db.insert("calendarFeeds", { hash: "h", owner: from, name: "n", includeTasks: true });
+    await ctx.db.insert("handoffs", { owner: from, goal: "g", summary: "s", decisions: [], nextSteps: [], openQuestions: [], taskIds: [], noteIds: [], from: "x", status: "open" });
+  });
+  while ((await db.mutation(internal.maintenance.renameOwners, {})) > 0);
+  for (const table of owned) {
+    const owners = await db.run(async (ctx) => (await ctx.db.query(table as "notes").collect()).map((r) => r.owner));
+    expect([table, owners.length > 0, new Set(owners)]).toEqual([table, true, new Set(["https://mcp.navi.invalid|me"])]);
+  }
+});

@@ -14,7 +14,8 @@ export const editing = new Set<string>();
 
 const store = (kind: "localStorage" | "sessionStorage") => { try { return globalThis[kind] as Storage | undefined; } catch { return undefined; } };
 // Unsaved text kept under the app's old name. Its tab counts as gone, so it is recovered like any other.
-try { const s = store("localStorage"); for (const k of Object.keys(s ?? {})) if (k.startsWith("luma:unsaved:")) { s!.setItem(k.replace("luma", "navi"), s!.getItem(k)!); s!.removeItem(k); } } catch { /* full or blocked: it stays where it is */ }
+const renamed = (key: string) => { try { const s = store("localStorage")!, text = s.getItem(key)!; s.removeItem(key); try { s.setItem(key.replace("luma", "navi"), text); } catch { s.setItem(key, text); } } catch { /* blocked: it stays where it is */ } };
+for (const key of Object.keys(store("localStorage") ?? {})) if (key.startsWith("luma:unsaved:")) renamed(key);
 const lockOf = (id: string) => `navi:tab:${id}`;
 const random = () => Math.random().toString(36).slice(2);
 let tab = random();

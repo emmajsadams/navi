@@ -79,6 +79,23 @@ export async function ensureBackend() {
   throw new Error(`Navi's local backend did not start. See ${join(dir, "backend.log")}`);
 }
 
+/** Stops whichever copy of the backend holds this checkout's port, even one started from a folder that has since moved. */
+export async function stopBackend() {
+  const { cloud } = config().ports;
+  const holder = async () => (await run("/usr/sbin/lsof", ["-nP", "-t", `-iTCP:${cloud}`, "-sTCP:LISTEN"]).catch(() => ({ stdout: "" }))).stdout.trim();
+  for (let i = 0; i < 40; i++) {
+    const pid = await holder();
+    if (!pid) return;
+    if (i === 0) {
+      const command = (await run("/bin/ps", ["-o", "comm=", "-p", pid]).catch(() => ({ stdout: "" }))).stdout;
+      if (!command.includes("convex-local-backend")) throw new Error(`Port ${cloud} is used by another program, so nothing was stopped.`);
+      process.kill(Number(pid), "SIGTERM");
+    }
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  throw new Error(`The backend on port ${cloud} did not stop.`);
+}
+
 const liveFile = join(dir, "web-live");
 const servingFile = join(dir, "web-serving");
 const live = () => (existsSync(liveFile) ? readFileSync(liveFile, "utf8").trim() : "");
@@ -122,14 +139,14 @@ const setKey = async (pem: string, jwks: string) => {
   await admin("env", "set", "NAVI_JWKS", jwks);
   await admin("env", "set", "NAVI_SIGNING_KEY", Buffer.from(pem).toString("base64"));
 };
-/** One time, for a checkout set up when this was Luma: keeps its key, database and backups. Its services are replaced by `pnpm navi:install`. */
-export async function moveFromLuma() {
-  const old = join(root, ".luma");
-  // Safe to run again: if an earlier try stopped, the folder is already moved and the rest is repeated.
-  if (existsSync(old) && existsSync(dir)) throw new Error("There is both a .luma and a .navi folder here, so nothing was changed.");
-  if (existsSync(old)) renameSync(old, dir);
+/** One time, for a checkout set up when this was Luma: keeps its key and database. Safe to run again if it stopped partway. */
+export async function moveFromLuma(saveFirst: () => Promise<unknown>) {
+  const old = join(root, ".luma"), oldKey = existsSync(join(old, "signing-key.pem")); // without a key it is only leftover logs
+  if (oldKey && existsSync(dir)) throw new Error("There is both a Luma and a Navi setup here, so nothing was changed.");
+  if (oldKey) renameSync(old, dir);
   if (!existsSync(keyFile)) throw new Error("There is no Luma setup here to move.");
   await ensureBackend();
+  await saveFirst();
   const pem = readFileSync(keyFile, "utf8");
   await setKey(pem, await jwksFrom(pem));
   await setup();

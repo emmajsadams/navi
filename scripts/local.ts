@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync
 import { homedir } from "node:os";
 import { join } from "node:path";
 import qr from "qrcode-terminal";
-import { admin, agentFile, agentLabel, buildWeb, ensureBackend, localSite, moveFromLuma, root, setup, startBackend, startWeb, WEB_PORT, type Agent } from "../lib/local/runtime";
+import { admin, agentFile, agentLabel, buildWeb, ensureBackend, localSite, moveFromLuma, root, setup, startBackend, startWeb, stopBackend, WEB_PORT, type Agent } from "../lib/local/runtime";
 import { isOurs, pairingLink, sha256, signInLink } from "../lib/token";
 
 const PORT = 8447;
@@ -67,16 +67,24 @@ ${schedule}
 
 if (command === "setup") console.log(`Navi is ready at ${await setup()}`);
 else if (command === "from-luma") {
-  await moveFromLuma();
-  const domain = `gui/${process.getuid!()}`, before = join(homedir(), "Library/Application Support/Luma");
-  // The old services, but only if they are this checkout's.
+  const domain = `gui/${process.getuid!()}`, main = localSite() === "http://127.0.0.1:3211";
+  // First the old services, but only if they are this checkout's, so nothing runs the old code or writes to the old folders.
   for (const name of ["web", "backup", "backend"]) {
     const file = join(homedir(), "Library/LaunchAgents", `dev.luma.${name}.plist`);
     if (!existsSync(file) || !readFileSync(file, "utf8").includes(`<string>${root}</string>`)) continue;
     try { sh("launchctl", "bootout", `${domain}/dev.luma.${name}`); } catch { /* not loaded */ }
     rmSync(file);
-    if (name === "backend" && existsSync(before) && !existsSync(join(backups, ".."))) renameSync(before, join(backups, ".."));
   }
+  const before = join(homedir(), "Library/Application Support/Luma/backups");
+  if (main && existsSync(before)) {
+    mkdirSync(backups, { recursive: true, mode: 0o700 });
+    const old = readdirSync(before).filter((f) => f.endsWith(".zip") && !existsSync(join(backups, f)));
+    for (const f of old) renameSync(join(before, f), join(backups, f));
+    console.log(`Moved ${old.length} backups to ${backups}`);
+  }
+  await stopBackend();
+  await moveFromLuma(async () => { if (main) console.log(`Backed up to ${await backup()}`); });
+  await stopBackend(); // so the folder can be moved, and the service can take over
   console.log("Moved to Navi. Now run `pnpm navi:install` if this checkout runs the services.");
 } else if (command === "up") console.log(`Navi backend is running at ${await ensureBackend()}`);
 else if (command === "serve" || command === "web") {
@@ -88,7 +96,8 @@ else if (command === "serve" || command === "web") {
 else if (command === "install") {
   mainCheckoutOnly();
   await buildWeb(); // first, so a failed build leaves the running services alone
-  try { sh("pkill", "-f", `convex-local-backend .*${root}/`); } catch { /* none running */ }
+  try { sh("launchctl", "bootout", `gui/${process.getuid!()}/${agentLabel("backend")}`); } catch { /* not loaded */ }
+  await stopBackend();
   installAgent("backend", "serve", "<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>");
   installAgent("backup", "backup", "<key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>30</integer></dict>");
   const backend = await ensureBackend();

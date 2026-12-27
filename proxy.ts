@@ -1,7 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION, setupAvailable, TOKEN } from "./lib/setup";
-
-const OLD_SESSION = "luma_session"; // before the app was renamed
+import { OLD_SESSION, SESSION, setupAvailable, TOKEN } from "./lib/setup";
 
 /** Convenience only: every API call checks the token itself. */
 export default function proxy(req: NextRequest) {
