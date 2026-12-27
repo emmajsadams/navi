@@ -33,11 +33,8 @@ export function Dialog({ title, onClose, children, side = false }: { title: stri
   </dialog>;
 }
 export function Empty({ title, children }: { title: string; children?: ReactNode }) { return <div className="empty"><p className="empty-title">{title}</p>{children && <p>{children}</p>}</div>; }
-/** Tonight's moon, drawn from its real phase. */
-export function Moon({ phase, size = 44 }: { phase: number; size?: number }) {
-  const r = 20, lit = Math.cos(phase * 2 * Math.PI), waxing = phase < 0.5;
-  const edge = `A ${Math.abs(lit) * r} ${r} 0 0 ${(lit > 0) === waxing ? 0 : 1} 24 4`;
-  const name = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"][Math.round(phase * 8) % 8];
-  return <svg className="moon" width={size} height={size} viewBox="0 0 48 48" role="img" aria-label={`Tonight: ${name.toLowerCase()}`}><title>{name}</title>
-    <circle cx="24" cy="24" r={r} className="moon-dark" /><path className="moon-lit" d={`M 24 4 A ${r} ${r} 0 0 ${waxing ? 1 : 0} 24 44 ${edge}`} /></svg>;
+/** The wires from the app icon (docs/design/icon-light.svg), without its sky. */
+export function Mark({ size = 28 }: { size?: number }) {
+  return <svg className="mark" width={size} height={size} viewBox="0 12 100 76" strokeWidth={5} aria-hidden>
+    <path d="M4 28Q48 47 96 21M4 46Q50 66 96 39M4 64Q52 86 96 58" /><circle cx="66" cy="53.2" r="10" /></svg>;
 }

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: BRAND, description: "Tasks, notes and calendar, shared with your AI tools.", applicationName: BRAND, robots: { index: false },
   appleWebApp: { capable: true, title: BRAND, statusBarStyle: "default" },
 };
-export const viewport: Viewport = { viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f5f4fa" }, { media: "(prefers-color-scheme: dark)", color: "#12111f" }] };
+export const viewport: Viewport = { viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f2f3ef" }, { media: "(prefers-color-scheme: dark)", color: "#100e16" }] };
 // Runs before the first paint, so the chosen theme never flashes.
 const theme = `try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
 export default function Layout({ children }: { children: React.ReactNode }) {

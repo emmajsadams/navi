@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
 import { addDays } from "../lib/calendar";
-import { byDue, byUrgency, dayLabel, eventTime, moonPhase, onDay } from "../lib/view";
+import { byDue, byUrgency, dayLabel, eventTime, onDay } from "../lib/view";
 import { useEvents } from "./calendar";
 import { useNavi } from "./provider";
 import { Loading, QuickAdd, TaskGroup } from "./tasks";
-import { Empty, Moon } from "./ui";
+import { Empty } from "./ui";
 
 export function TodayPage() {
   const { data, today } = useNavi();
@@ -15,12 +15,7 @@ export function TodayPage() {
   const next = data.tasks.filter((t) => t.dueDate && t.dueDate > today && t.dueDate <= addDays(today, 7)).sort(byDue);
   const date = new Date(`${today}T12:00`);
   return <>
-    <header className="today-head">
-      <span className="numeral" aria-hidden>{date.getDate()}</span>
-      <div><h1>{date.toLocaleDateString(undefined, { weekday: "long" })}</h1><p>{date.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}</p></div>
-      <span className="kanji" aria-hidden>{"日月火水木金土"[date.getDay()]}</span>
-      <Moon phase={moonPhase(date)} />
-    </header>
+    <header className="today-head"><h1>Today</h1><p className="quiet">{date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p></header>
     <div className="today">
       <div>
         <QuickAdd day={today} />
