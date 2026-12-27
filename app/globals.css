@@ -30,11 +30,11 @@ a { color: inherit; text-decoration: none; }
 time, kbd, code, .numeral { font-family: var(--font-code), ui-monospace, monospace; }
 code { font-size: 0.92em; background: var(--raised); padding: 1px 6px; border-radius: 6px; }
 button, input, textarea, select { font: inherit; color: inherit; }
-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; white-space: nowrap; transition: background-color 0.12s, border-color 0.12s; }
-button:hover { background: var(--raised); }
+button, a.button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; white-space: nowrap; transition: background-color 0.12s, border-color 0.12s; }
+button:hover, a.button:hover { background: var(--raised); }
 button:disabled { opacity: 0.55; cursor: default; }
-button.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 700; }
-button.primary:hover:not(:disabled) { background: color-mix(in oklab, var(--accent), var(--ink) 14%); }
+button.primary, a.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 700; }
+button.primary:hover:not(:disabled), a.primary:hover { background: color-mix(in oklab, var(--accent), var(--ink) 14%); }
 button.small { min-height: 32px; padding: 0 12px; }
 button.icon { width: 38px; padding: 0; border-color: transparent; background: none; }
 button.icon:hover { background: var(--raised); }
@@ -251,6 +251,7 @@ main:focus { outline: none; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .sign-in { display: grid; align-content: center; justify-items: center; gap: 16px; min-height: 100dvh; max-width: 400px; margin: auto; padding: 24px; text-align: center; }
 .sign-in form { display: grid; gap: 16px; width: 100%; } .sign-in label { display: grid; gap: 6px; text-align: left; font-size: 14px; }
+.sign-in .account { display: grid; gap: 12px; width: 100%; } .sign-in a.button { text-decoration: none; } .sign-in details { width: 100%; } .sign-in summary { cursor: pointer; padding: 8px 0; color: var(--soft); font-size: 14px; } .sign-in details form { padding-top: 10px; }
 
 @media (max-width: 1020px) { .today, .cal { grid-template-columns: minmax(0, 1fr); gap: 28px; } .notes { grid-template-columns: 250px minmax(0, 1fr); gap: 26px; } }
 @media (max-width: 760px) {

@@ -69,11 +69,3 @@ export const revoke = internalMutation({ args: { name: v.string() }, handler: as
   for (const t of live) await ctx.db.patch(t._id, { revokedAt: Date.now() });
   return live.length;
 }});
-/** After an older backup is restored: tokens and calendar links revoked since it was made. */
-export const revokeAgain = internalMutation({ args: { rows: v.array(v.object({ hash: v.string(), revokedAt: v.number() })) }, handler: async (ctx, { rows }) => {
-  for (const { hash, revokedAt } of rows) for (const table of ["accessTokens", "calendarFeeds"] as const) {
-    const row = await ctx.db.query(table).withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
-    if (row && row.revokedAt === undefined) await ctx.db.patch(row._id, { revokedAt });
-  }
-  return null;
-}});

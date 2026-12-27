@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,7 +10,7 @@ export type Backup = { tables: Map<string, Map<string, string>>; contents: Map<s
 const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sorted(v)])) : value;
 /** Counters that move on every request, including the ones made while checking a move. */
 const MOVING: Record<string, string[]> = { accessTokens: ["lastUsedAt"], calendarFeeds: ["lastUsedAt"] };
-const rows = (file: string) => existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Row) : [];
+const readRows = (file: string) => existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Row) : [];
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 /** Reads a Convex export, zipped or unpacked. */
@@ -21,7 +21,7 @@ export function readBackup(path: string): Backup {
     const tables = new Map<string, Map<string, string>>(), contents = new Map<string, string>(), expected = new Map<string, string>();
     for (const name of readdirSync(dir)) {
       if (name.startsWith("_") || name === "tokenUse" || !existsSync(join(dir, name, "documents.jsonl"))) continue;
-      const found = rows(join(dir, name, "documents.jsonl"));
+      const found = readRows(join(dir, name, "documents.jsonl"));
       if (name === "files") for (const row of found) expected.set(String(row.storageId), String(row.hash));
       tables.set(name, new Map(found.map((row) => [row._id, JSON.stringify(sorted(Object.fromEntries(Object.entries(row).filter(([k]) => !MOVING[name]?.includes(k)))))])));
     }
@@ -62,30 +62,44 @@ export function pruneBackups(dir: string) {
   for (const old of readdirSync(dir).filter((f) => /^navi-.*\.zip$/.test(f)).sort().slice(0, -30)) rmSync(join(dir, old));
 }
 
-export type Revoked = { hash: string; revokedAt: number };
+type Revoked = { hash: string; revokedAt: number };
 type Secret = { hash: string; revokedAt?: number };
 const SECRETS = ["accessTokens", "calendarFeeds"];
 const secrets = (backup: Backup) => SECRETS.flatMap((name) => [...(backup.tables.get(name)?.values() ?? [])].map((row) => JSON.parse(row) as Secret));
-/** The backup as it should look once those are revoked. */
-function revoking(backup: Backup, rows: Revoked[]): Backup {
-  const at = new Map(rows.map((r) => [r.hash, r.revokedAt])), tables = new Map(backup.tables);
-  for (const name of SECRETS) if (tables.has(name)) tables.set(name, new Map([...tables.get(name)!].map(([id, row]) => {
-    const parsed = JSON.parse(row) as Secret;
-    return [id, parsed.revokedAt === undefined && at.has(parsed.hash) ? JSON.stringify(sorted({ ...parsed, revokedAt: at.get(parsed.hash) })) : row];
-  })));
-  return { ...backup, tables };
+/** A copy of the backup in which those are already revoked, so that they never work again, not even while a restore is running or after it fails. */
+function revokeIn(path: string, rows: Revoked[], work: string) {
+  const at = new Map(rows.map((r) => [r.hash, r.revokedAt])), dir = join(work, "unpacked"), copy = join(work, "navi.zip");
+  execFileSync("unzip", ["-qq", path, "-d", dir], { stdio: "pipe" });
+  for (const name of SECRETS) {
+    const file = join(dir, name, "documents.jsonl");
+    // Added to the text of the line: reading and writing it again would change numbers such as 5.0, which Convex then refuses.
+    if (existsSync(file)) writeFileSync(file, readFileSync(file, "utf8").split("\n").map((line) => {
+      const row = line ? (JSON.parse(line) as Secret) : null;
+      return row && row.revokedAt === undefined && at.has(row.hash) ? `${line.trimEnd().slice(0, -1)},"revokedAt":${at.get(row.hash)!.toFixed(1)}}` : line;
+    }).join("\n"));
+  }
+  execFileSync("zip", ["-qr1", copy, "."], { cwd: dir, stdio: "pipe" });
+  return copy;
 }
-type Steps = { read?: (path: string) => Backup; save: () => Promise<string>; replace: () => Promise<unknown>; revoke: (rows: Revoked[]) => Promise<unknown> };
+type Steps = { save: () => Promise<string>; replace: (path: string) => Promise<unknown>; say: (line: string) => void };
 /** Replaces everything with a backup, and checks the result. Whatever was revoked since the backup was made stays revoked. */
-export async function restoreBackup(path: string, { read = readBackup, save, replace, revoke }: Steps) {
-  const wanted = read(path);
+export async function restoreBackup(path: string, { save, replace, say }: Steps) {
+  const wanted = readBackup(path);
   if (!wanted.tables.has("tasks")) throw new Error("That is not a Navi backup. Nothing was changed.");
   if (wanted.absent || wanted.damaged) throw new Error(`That backup is not complete: ${wanted.absent} stored files have no contents and ${wanted.damaged} are damaged. Nothing was changed.`);
-  const safety = await save(), live = new Set(secrets(wanted).filter((s) => s.revokedAt === undefined).map((s) => s.hash));
-  const rows = secrets(read(safety)).flatMap(({ hash, revokedAt }) => (revokedAt !== undefined && live.has(hash) ? [{ hash, revokedAt }] : []));
-  await replace();
-  if (rows.length) await revoke(rows); // first thing after, because they work again until this is done
-  const found = differences(revoking(wanted, rows), read(await save()));
-  if (found.length) throw new Error(`Restored, but not everything matches:\n  ${found.join("\n  ")}\nWhat was there before is in ${safety}`);
-  return { safety, revoked: rows.length };
+  const safety = await save();
+  say(`Backed up what was there to ${safety}`);
+  const live = new Set(secrets(wanted).filter((s) => s.revokedAt === undefined).map((s) => s.hash));
+  const rows = secrets(readBackup(safety)).flatMap(({ hash, revokedAt }) => (revokedAt !== undefined && live.has(hash) ? [{ hash, revokedAt }] : []));
+  const work = mkdtempSync(join(tmpdir(), "navi-restore-"));
+  try {
+    const sent = rows.length ? revokeIn(path, rows, work) : path;
+    await replace(sent);
+    const found = differences(readBackup(sent), readBackup(await save()));
+    if (found.length) throw new Error(`Restored, but not everything matches:\n  ${found.join("\n  ")}`);
+    return { revoked: rows.length };
+  } catch (cause) {
+    const error = cause as Error & { stderr?: string | Buffer };
+    throw new Error(`${String(error.stderr ?? "").trim() || error.message}\nThe restore did not finish, or could not be checked. What was there before is in ${safety}`, { cause });
+  } finally { rmSync(work, { recursive: true, force: true }); }
 }

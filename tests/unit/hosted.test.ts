@@ -1,10 +1,11 @@
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { POST } from "../../app/api/mcp/route";
-import { differences, newBackup, pruneBackups, readBackup, restoreBackup, type Backup } from "../../lib/backup";
+import { differences, newBackup, pruneBackups, readBackup, restoreBackup } from "../../lib/backup";
 import { appOrigins } from "../../lib/setup";
 import { parseTokenOptions } from "../../lib/token-command";
 
@@ -74,44 +75,87 @@ test("a file whose contents are in neither backup is not a match", () => {
   expect(differences(backup(base, {}), backup(base, {}))).toEqual(["files: 1 stored file has no contents"]);
 });
 
-const file = { _id: "x", storageId: "f1", hash: hash("picture") }, whole = () => backup({ tasks: [{ _id: "1" }], files: [file] }, { f1: "picture" });
-/** A database that holds one backup at a time. */
-function database(now: Backup, wanted: Backup) {
-  const done: string[] = [];
-  let current = now;
-  return { done, steps: {
-    read: (path: string) => (path === "wanted.zip" ? wanted : current),
-    save: async () => { done.push("save"); return "now.zip"; },
-    replace: async () => { done.push("replace"); current = wanted; },
-    revoke: async (rows: { hash: string; revokedAt: number }[]) => { done.push(`revoke ${rows.map((r) => r.hash).join()}`); current = { ...current, tables: new Map([...current.tables].map(([name, t]) => [name, new Map([...t].map(([id, row]) => { const r = JSON.parse(row), found = rows.find((x) => x.hash === r.hash); return [id, found && r.revokedAt === undefined ? JSON.stringify({ ...r, revokedAt: found.revokedAt }) : row]; }))])) }; },
-  } };
+const file = { _id: "x", storageId: "f1", hash: hash("picture") };
+/** A real zip, laid out like Convex's. */
+function zipped(tables: Record<string, object[]>, files: Record<string, string> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "navi-test-")), path = join(work, `${randomUUID()}.zip`);
+  for (const [name, rows] of Object.entries(tables)) { mkdirSync(join(dir, name)); writeFileSync(join(dir, name, "documents.jsonl"), rows.map((r) => JSON.stringify(r) + "\n").join("")); }
+  mkdirSync(join(dir, "_storage")); writeFileSync(join(dir, "_storage/documents.jsonl"), "");
+  for (const [id, bytes] of Object.entries(files)) writeFileSync(join(dir, "_storage", `${id}.png`), bytes);
+  execFileSync("zip", ["-qr", path, "."], { cwd: dir }); rmSync(dir, { recursive: true });
+  return path;
 }
+let work = "";
+beforeAll(() => { work = mkdtempSync(join(tmpdir(), "navi-test-")); });
+afterAll(() => rmSync(work, { recursive: true }));
+/** A database that holds one backup at a time. */
+function database(current: string) {
+  const db = { current, done: [] as string[], broken: "" };
+  const steps = {
+    save: async () => { db.done.push("save"); const path = join(work, `${randomUUID()}.zip`); copyFileSync(db.current, path); return path; },
+    replace: async (path: string) => {
+      db.done.push("replace");
+      if (db.broken === "before") throw new Error("offline");
+      const kept = join(work, `${randomUUID()}.zip`); copyFileSync(path, kept); db.current = kept;
+      if (db.broken === "after") throw new Error("offline");
+    },
+    say: (line: string) => { db.done.push(line.startsWith("Backed up") ? "say" : line); },
+  };
+  return { db, steps };
+}
+const live = (path: string) => ["accessTokens", "calendarFeeds"].flatMap((t) => [...(readBackup(path).tables.get(t)?.values() ?? [])].map((r) => JSON.parse(r)).filter((r) => r.revokedAt === undefined).map((r) => r.name as string));
 test("restoring refuses a backup that is damaged, incomplete or not Navi's, before replacing anything", async () => {
-  const bad = { incomplete: backup({ tasks: [], files: [file] }, {}), damaged: backup({ tasks: [], files: [file] }, { f1: "x" }), foreign: backup({ customers: [{ _id: "1" }] }, {}) };
+  const bad = { incomplete: zipped({ tasks: [], files: [file] }), damaged: zipped({ tasks: [], files: [file] }, { f1: "x" }), foreign: zipped({ customers: [{ _id: "1" }] }) };
   for (const [name, wanted] of Object.entries(bad)) {
-    const { done, steps } = database(whole(), wanted);
-    await expect(restoreBackup("wanted.zip", steps), name).rejects.toThrow(/Nothing was changed/);
-    expect(done, name).toEqual([]);
+    const { db, steps } = database(zipped({ tasks: [] }));
+    await expect(restoreBackup(wanted, steps), name).rejects.toThrow(/Nothing was changed/);
+    expect(db.done, name).toEqual([]);
   }
-  const { done, steps } = database(whole(), whole());
-  await restoreBackup("wanted.zip", steps);
-  expect(done).toEqual(["save", "replace", "save"]);
+  const { db, steps } = database(zipped({ tasks: [] })), wanted = zipped({ tasks: [{ _id: "1", title: "a" }], files: [file] }, { f1: "picture" });
+  expect(await restoreBackup(wanted, steps)).toMatchObject({ revoked: 0 });
+  expect(db.done).toEqual(["save", "say", "replace", "save"]); // says where the way back is before it is needed
+  expect(differences(readBackup(wanted), readBackup(db.current))).toEqual([]);
 });
+const row = (name: string, extra = {}) => ({ _id: name, hash: `h-${name}`, name, ...extra });
+const older = () => zipped({ tasks: [{ _id: "1", title: "a" }], accessTokens: [row("lost"), row("phone"), row("old", { revokedAt: 1 })], calendarFeeds: [row("feed"), row("kept")], files: [file] }, { f1: "picture" });
+const now = () => zipped({ tasks: [], accessTokens: [row("lost", { revokedAt: 5 }), row("phone"), row("old", { revokedAt: 1 })], calendarFeeds: [row("feed", { revokedAt: 6 }), row("kept")] });
 test("restoring an older backup does not bring back tokens and calendar links revoked since", async () => {
-  const row = (name: string, extra = {}) => ({ _id: name, hash: `h-${name}`, name, ...extra });
-  const older = backup({ tasks: [], accessTokens: [row("lost"), row("phone"), row("old", { revokedAt: 1 })], calendarFeeds: [row("feed")] }, {});
-  const now = backup({ tasks: [], accessTokens: [row("lost", { revokedAt: 5 }), row("phone"), row("old", { revokedAt: 1 })], calendarFeeds: [row("feed", { revokedAt: 6 })] }, {});
-  const { done, steps } = database(now, older);
-  await restoreBackup("wanted.zip", steps);
-  expect(done).toEqual(["save", "replace", "revoke h-lost,h-feed", "save"]); // right after replacing, so they work for as short a time as possible
+  const { db, steps } = database(now()), wanted = older();
+  let first: string[] = [];
+  const replace = async (path: string) => { first = live(path); await steps.replace(path); };
+  expect(await restoreBackup(wanted, { ...steps, replace })).toMatchObject({ revoked: 2 });
+  expect(first).toEqual(["phone", "kept"]); // already revoked in what is sent, so they never work, not even for a moment
+  expect(live(db.current)).toEqual(["phone", "kept"]);
+  expect(readBackup(db.current)).toMatchObject({ absent: 0, damaged: 0 });
+  expect(live(wanted)).toEqual(["lost", "phone", "feed", "kept"]); // the backup itself is not changed
+});
+test("only the revocations are added; everything else stays exactly as Convex wrote it", async () => {
+  // Convex tells whole numbers apart by ".0" and refuses the backup without it.
+  const line = '{"_id":"lost","hash":"h-lost","lastUsedAt":1798355314311.0,"name":"lost"}', dir = mkdtempSync(join(tmpdir(), "navi-test-")), wanted = join(work, "exact.zip");
+  mkdirSync(join(dir, "tasks")); writeFileSync(join(dir, "tasks/documents.jsonl"), ""); mkdirSync(join(dir, "accessTokens")); writeFileSync(join(dir, "accessTokens/documents.jsonl"), `${line}\n${line.replaceAll("lost", "phone")}\n`);
+  execFileSync("zip", ["-qr", wanted, "."], { cwd: dir }); rmSync(dir, { recursive: true });
+  const { db, steps } = database(now());
+  await restoreBackup(wanted, steps);
+  expect(execFileSync("unzip", ["-p", db.current, "accessTokens/documents.jsonl"], { encoding: "utf8" })).toBe(`${line.slice(0, -1)},"revokedAt":5.0}\n${line.replaceAll("lost", "phone")}\n`);
+});
+test("restoring again after a failure still does not bring them back", async () => {
+  for (const broken of ["before", "after"]) {
+    const { db, steps } = database(now()), wanted = older();
+    db.broken = broken;
+    await expect(restoreBackup(wanted, steps), broken).rejects.toThrow(/offline[^]*What was there before is in .*\.zip/);
+    expect(live(db.current), broken).toEqual(["phone", "kept"]);
+    db.broken = "";
+    await restoreBackup(wanted, steps);
+    expect(live(db.current), broken).toEqual(["phone", "kept"]);
+  }
 });
 test("restoring the oldest of 30 backups leaves it there", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "navi-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "navi-test-")), whole = zipped({ tasks: [{ _id: "1" }] });
   try {
-    for (let i = 10; i < 40; i++) writeFileSync(join(dir, `navi-2026-01-01T00-00-${i}-000Z.zip`), "x".repeat(200));
+    for (let i = 10; i < 40; i++) copyFileSync(whole, join(dir, `navi-2026-01-01T00-00-${i}-000Z.zip`));
     writeFileSync(join(dir, "other.zip"), "x");
-    const oldest = join(dir, "navi-2026-01-01T00-00-10-000Z.zip"), save = () => newBackup(dir, async (path) => writeFileSync(path, "x".repeat(200)));
-    await restoreBackup(oldest, { read: whole, save, replace: async () => { expect(existsSync(oldest)).toBe(true); }, revoke: async () => {} });
+    const oldest = join(dir, "navi-2026-01-01T00-00-10-000Z.zip"), save = () => newBackup(dir, async (path) => copyFileSync(whole, path));
+    await restoreBackup(oldest, { save, replace: async () => { expect(existsSync(oldest)).toBe(true); }, say: () => {} });
     expect(existsSync(oldest)).toBe(true);
     pruneBackups(dir);
     expect(readdirSync(dir).filter((f) => f.startsWith("navi-"))).toHaveLength(30);

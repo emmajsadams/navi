@@ -112,7 +112,7 @@ test("a refused MCP client is told where to sign in", async () => {
 test("the database itself accepts only identities Navi signed", async () => {
   vi.stubEnv("NAVI_JWKS", "data:,"); vi.stubEnv("CLERK_JWT_ISSUER_DOMAIN", ISSUER);
   const { default: config } = await import("../../convex/auth.config");
-  expect(config.providers.map((p) => ("issuer" in p ? p.issuer : p.domain))).toEqual(["https://mcp.navi.invalid"]);
+  expect(config.providers.map((p) => p.issuer)).toEqual(["https://mcp.navi.invalid"]);
 });
 
 // The web app's side.

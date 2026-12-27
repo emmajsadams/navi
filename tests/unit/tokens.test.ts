@@ -87,16 +87,6 @@ test("a file is recorded only under its real checksum", async () => {
   await expect(add(await sha256("other"))).rejects.toThrow(/does not match/);
   expect(await add(await sha256("picture"))).toMatchObject({ name: "a.png", size: 7 });
 });
-test("tokens and calendar links revoked before a restore can be revoked again", async () => {
-  await make();
-  const hash = await sha256(secret), feed = "0".repeat(64);
-  await db.withIdentity({ subject: "me", issuer: "https://t.test" }).mutation(api.feeds.create, { hash: feed, name: "f", includeTasks: true });
-  await db.mutation(internal.tokens.revokeAgain, { rows: [{ hash, revokedAt: 5 }, { hash: feed, revokedAt: 6 }, { hash: "2".repeat(64), revokedAt: 7 }] });
-  expect(await check()).toBeNull();
-  expect(await db.query(internal.feeds.read, { hash: feed })).toBeNull();
-  await db.mutation(internal.tokens.revokeAgain, { rows: [{ hash, revokedAt: 9 }] });
-  expect((await db.run((ctx) => ctx.db.query("accessTokens").collect()))[0].revokedAt).toBe(5);
-});
 test("a read-only token is offered only the tools it can use, and cannot upload or save", async () => {
   await make({ readOnly: true });
   const { result } = await (await mcp({ method: "tools/list" })).json();
