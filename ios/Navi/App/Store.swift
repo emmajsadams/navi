@@ -27,6 +27,8 @@ final class Store {
     var isEditing: Bool { !editors.isEmpty }
 
     let isDemo: Bool
+    /// Called when the tasks or the connection change, to tell the watch.
+    var onChange: (() -> Void)?
     private var api: NaviAPI?
     private var writes = 0
     private var noteSearch = ""
@@ -67,6 +69,7 @@ final class Store {
         noteSearch = ""
         writes += 1; session += 1
         connection = nil; api = nil; tasks = []; notes = []; notesTotal = 0; lastSync = nil; syncProblem = nil; notesProblem = nil; undo = nil; openedTask = nil; reminderCount = 0
+        onChange?()
     }
     /// Schedules from the tasks already on the phone, for when Navi can't be reached.
     func syncReminders() async { if isConnected { reminderCount = await Notifications.shared.sync(tasks) } }
@@ -102,6 +105,7 @@ final class Store {
         guard isConnected else { return }
         lastSync = date
         if !isDemo { Cache(tasks: tasks, at: date).save() }
+        onChange?()
         reminderCount = await Notifications.shared.sync(tasks)
     }
 
@@ -205,6 +209,32 @@ final class Store {
             throw NaviError.rejected("The task was changed or already done after this reminder. Open it to check.")
         }
         try await complete(task)
+    }
+
+    // MARK: Apple Watch
+
+    var watchSnapshot: WatchSnapshot { WatchSnapshot(tasks: tasks, isConnected: isConnected, lastSync: lastSync) }
+
+    /// Does what the watch asked, then answers with the newest list, so the watch always ends up showing what is really there.
+    func answer(_ request: WatchRequest) async -> WatchReply {
+        do {
+            guard let api else { throw NaviError.notConnected }
+            if request == .refresh {
+                try await reload()
+                return WatchReply(snapshot: watchSnapshot)
+            }
+            let started = session
+            let changed = try await api.perform(request)
+            guard started == session else { throw NaviError.notConnected }
+            await apply(changed)
+            if case .complete(let id, _) = request { Notifications.shared.clearFailure(task: id) }
+            return WatchReply(snapshot: watchSnapshot, version: changed.first?.version)
+        } catch NaviError.unreachable where request != .refresh {
+            return WatchReply(snapshot: watchSnapshot, problem: "Your iPhone can't reach Navi, so this may not have been saved. Check that Tailscale is on, then try again.", isUnsure: true)
+        } catch {
+            if request != .refresh { await refresh() }
+            return WatchReply(snapshot: watchSnapshot, problem: error is CancellationError ? NaviError.notConnected.localizedDescription : error.localizedDescription)
+        }
     }
 
     @discardableResult

@@ -7,7 +7,7 @@ struct NaviApp: App {
     @State private var store = Store.shared
     @Environment(\.scenePhase) private var phase
 
-    init() { Notifications.shared.start() }
+    init() { Notifications.shared.start(); WatchLink.shared.start() }
 
     var body: some Scene {
         WindowGroup {
