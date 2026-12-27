@@ -128,7 +128,11 @@ export const setForgotten = mutation({ args: { id: v.string(), forgotten: v.bool
   if (!args.forgotten) {
     const now = await current(ctx, owner), already = now.find((m) => same(m.text, memory.text));
     if (already) fail(already.kept ? "Navi already remembers this" : "The same fact is already waiting for you");
-    if (memory.kept) await room(ctx, owner);
+    if (memory.kept) {
+      await room(ctx, owner);
+      // These would hide it again. The version changes, so a Keep pressed before seeing that is refused.
+      for (const m of now) if (!m.kept && m.replaces === memory._id) await ctx.db.patch(m._id, { updatedAt: Date.now(), version: m.version + 1 });
+    }
     else if (now.filter((m) => !m.kept).length >= MAX_WAITING) fail(`${WAITING_FULL}. Go through those first`);
   }
   await ctx.db.patch(memory._id, { forgottenAt: args.forgotten ? Date.now() : undefined, updatedAt: Date.now(), version: memory.version + 1 });

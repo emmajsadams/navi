@@ -245,3 +245,16 @@ test("restoring a suggestion says what keeping it would replace", async () => {
   await me.mutation(api.memories.setForgotten, { id: york.id, forgotten: true });
   expect(await me.mutation(api.memories.setForgotten, { id: york.id, forgotten: false })).toMatchObject({ replaces: null });
 });
+test("a Keep pressed before seeing that the old fact is back is refused", async () => {
+  const me = owner(), ai = await connect(), york = await me.mutation(api.memories.add, { text: "Lives in York" });
+  const { id } = await ai.ok("remember", { fact: "Lives in Leeds", replaces: york.id });
+  await me.mutation(api.memories.setForgotten, { id: york.id, forgotten: true });
+  const seen = (await all()).waiting[0];
+  expect(seen.replaces).toBeNull();
+  await me.mutation(api.memories.setForgotten, { id: york.id, forgotten: false });
+  await expect(me.mutation(api.memories.keep, { id, expectedVersion: seen.version })).rejects.toThrow("Conflict");
+  const now = (await all()).waiting[0];
+  expect(now.replaces).toMatchObject({ text: "Lives in York" });
+  await me.mutation(api.memories.keep, { id, expectedVersion: now.version });
+  expect(texts((await all()).kept)).toEqual(["Lives in Leeds"]);
+});
