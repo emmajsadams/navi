@@ -230,7 +230,7 @@ final class Store {
             if case .complete(let id, _) = request { Notifications.shared.clearFailure(task: id) }
             return WatchReply(snapshot: watchSnapshot, version: changed.first?.version)
         } catch NaviError.unreachable where request != .refresh {
-            return WatchReply(snapshot: watchSnapshot, problem: "Your iPhone can't reach Navi, so this may not have been saved. Check that Tailscale is on, then try again.", isUnsure: true)
+            return WatchReply(snapshot: watchSnapshot, problem: "Your iPhone can't reach Navi, so this may not have been saved. Check its internet connection, then try again.", isUnsure: true)
         } catch {
             if request != .refresh { await refresh() }
             return WatchReply(snapshot: watchSnapshot, problem: error is CancellationError ? NaviError.notConnected.localizedDescription : error.localizedDescription)
