@@ -14,7 +14,7 @@ The iPhone sends its tasks after each sync. watchOS decides when to deliver them
 
 ## Memory
 
-When an AI has suggested a fact about you, Today ends with "2 memories to check". Open it to keep or discard each one. Editing them, and everything you've already kept, are on the iPhone: the watch is never sent kept facts, and doesn't save the waiting ones.
+When an AI has suggested a fact about you, Today ends with "2 memories to check". Open it to keep or discard each one. Editing them, and everything you've already kept, are on the iPhone. The watch is sent only what is waiting, plus the fact a suggestion would replace, and only when it asks. What the iPhone sends by itself, which the system stores on both devices, has just the number waiting.
 
 ## Reminders
 

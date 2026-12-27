@@ -31,7 +31,6 @@ struct MemoryView: View {
                 }
             }
             .panels()
-            .overlay { if store.memories == nil, store.memoriesProblem == nil { ProgressView() } }
             .navigationTitle("Memory")
             .refreshable { await store.loadMemories() }
             .task { await store.loadMemories() }
@@ -99,6 +98,7 @@ private struct MemoryEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var edit: MemoryEdit
     @State private var confirmDiscard = false
+    @State private var confirmForget = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -107,8 +107,8 @@ private struct MemoryEditor: View {
                 Group {
                     Section { TextField("Fact", text: $edit.text, prompt: Text("Such as: Is vegetarian").quiet, axis: .vertical).lineLimit(2...8).focused($focused).accessibilityIdentifier("fact") } footer: { Text("One short fact, up to 300 characters.").quiet }
                     Section { Toggle("This can change", isOn: $edit.mayChange) } footer: { Text("Navi asks you to check it after six months.").quiet }
-                    if let memory = edit.memory, !edit.isWaiting {
-                        Section { Button("Forget") { forget(memory) }.disabled(edit.saving) } footer: { Text("No AI sees it after that. You can restore it under Forgotten.").quiet }
+                    if edit.memory != nil, !edit.isWaiting {
+                        Section { Button("Forget") { if edit.isChanged { confirmForget = true } else { forget() } }.disabled(edit.saving) } footer: { Text("No AI sees it after that. You can restore it under Forgotten.").quiet }
                     }
                 }.panelRow()
             }
@@ -121,6 +121,7 @@ private struct MemoryEditor: View {
                 }
             }
             .confirmationDialog("Discard your changes?", isPresented: $confirmDiscard) { Button("Discard", role: .destructive) { dismiss() } }
+            .confirmationDialog("Forget it and discard your changes?", isPresented: $confirmForget, titleVisibility: .visible) { Button("Forget", role: .destructive) { forget() } }
         }
         .interactiveDismissDisabled(edit.isChanged || edit.saving)
         .onAppear { if edit.memory == nil { focused = true } }
@@ -128,11 +129,9 @@ private struct MemoryEditor: View {
             Button("Replace it with mine", role: .destructive) { Task { if await edit.replaceTheirs(in: store) { dismiss() } } }
             Button("Use the other version") { dismiss() }
             Button("Keep editing", role: .cancel) { edit.theirs = nil }
-        } message: { Text("It now says “\($0.text)”. Nothing has been saved.") }
+        } message: { _ in Text(edit.theirsMessage) }
         .modifier(FailureAlert(text: $edit.problem))
         .modifier(Editing())
     }
-    private func forget(_ memory: Memory) {
-        Task { if await store.attempt(report: { edit.problem = $0 }, { try await store.forget(memory) }) { dismiss() } }
-    }
+    private func forget() { Task { if await edit.forget(in: store) { dismiss() } } }
 }

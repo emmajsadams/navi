@@ -14,10 +14,10 @@ final class MemoryTests: XCTestCase {
     // MARK: Client
 
     func testMemoryGoesToTheAppsOwnAddress() async throws {
-        for address in ["https://navi.test/api/mcp", "https://navi.test/mcp"] {
+        for (address, app) in [("https://navi.test/api/mcp", "https://navi.test/api/app"), ("https://navi.test/mcp", "https://navi.test/api/app"), ("https://happy-otter-1.convex.site/mcp", "https://happy-otter-1.convex.site/app")] {
             let token = token
             let found = try await api(address) { request, body in
-                XCTAssertEqual(request.url?.absoluteString, "https://navi.test/api/app")
+                XCTAssertEqual(request.url?.absoluteString, app)
                 XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer \(token)")
                 XCTAssertEqual(body["fn"] as? String, "memories")
                 return (200, #"{"value":{"waiting":[{"id":"a","text":"Is vegetarian","quote":null,"from":"claude","mayChange":false,"checkAgain":false,"createdAt":"2026-03-10T09:00:00.000Z","confirmedAt":"2026-03-10T09:00:00.000Z","version":1,"replaces":null}],"kept":[],"forgotten":[]}}"#)
@@ -74,6 +74,45 @@ final class MemoryTests: XCTestCase {
         XCTAssertEqual(store.memories, now)
     }
 
+    @MainActor func testAChangeShowsEvenIfTheListCannotBeLoadedAfterIt() async throws {
+        let api = SlowMemories(), store = Store(api: api)
+        await store.loadMemories()
+        let first = store.memories!.waiting[0], old = try XCTUnwrap(first.replaces)
+        await api.failLists()
+        try await store.keep(first)
+        XCTAssertFalse(store.memories!.waiting.contains { $0.id == first.id })
+        let kept = try XCTUnwrap(store.memories!.kept.first { $0.id == first.id })
+        XCTAssertEqual(kept.version, first.version + 1)
+        XCTAssertEqual(store.memories!.forgotten.first { $0.id == old.id }?.wasKept, true)
+        XCTAssertNotNil(store.memoriesProblem)
+        try await store.save(kept, text: "Edited", mayChange: false)
+        XCTAssertEqual(store.memories!.kept.first { $0.id == first.id }?.text, "Edited")
+        try await store.forget(store.memories!.kept.first { $0.id == first.id }!)
+        try await store.restore(store.memories!.forgotten.first { $0.id == first.id }!)
+        XCTAssertTrue(store.memories!.kept.contains { $0.id == first.id })
+        let second = store.memories!.waiting[0]
+        try await store.forget(second)
+        try await store.restore(store.memories!.forgotten.first { $0.id == second.id }!)
+        XCTAssertEqual(store.memories!.waiting.map(\.id), [second.id])
+        try await store.forget(store.memories!.waiting[0])
+        try await store.delete(store.memories!.forgotten.first { $0.id == second.id }!)
+        XCTAssertFalse(store.memories!.forgotten.contains { $0.id == second.id })
+        try await store.addMemory("Lives in Leeds", mayChange: true)
+        XCTAssertEqual(store.memories!.kept.last?.text, "Lives in Leeds")
+    }
+
+    @MainActor func testACancelledLoadDoesNotDiscardAnEarlierAnswer() async throws {
+        let api = SlowMemories(), store = Store(api: api)
+        await api.holdNext()
+        let good = Task { await store.loadMemories() }
+        while await !api.isHolding { try await Task.sleep(for: .milliseconds(5)) }
+        await api.cancelNext()
+        await store.loadMemories()
+        await api.release()
+        await good.value
+        XCTAssertNotNil(store.memories)
+    }
+
     // MARK: Editing
 
     @MainActor func testSavingASuggestionKeepsItToo() async throws {
@@ -121,6 +160,20 @@ final class MemoryTests: XCTestCase {
         XCTAssertEqual(edit.text, "Mine")
     }
 
+    @MainActor func testSavingAgainAfterALostAnswerIsNotAClash() async throws {
+        let api = SlowMemories(), store = Store(api: api)
+        await store.loadMemories()
+        let edit = MemoryEdit(store.memories!.kept[0], isWaiting: false)
+        edit.text = "  Mine  now "
+        await api.loseNextAnswer()
+        let first = await edit.save(to: store)
+        XCTAssertFalse(first)
+        XCTAssertNotNil(edit.problem)
+        let second = await edit.save(to: store)
+        XCTAssertTrue(second, "it was saved the first time")
+        XCTAssertNil(edit.theirs)
+    }
+
     // MARK: Apple Watch
 
     @MainActor func testTheWatchCanKeepOrDiscardButNothingElse() async throws {
@@ -143,26 +196,44 @@ final class MemoryTests: XCTestCase {
         XCTAssertNotNil(again.problem)
     }
 
+    @MainActor func testTheWatchIsNotToldNothingIsWaitingWhenThePhoneDoesNotKnow() async {
+        let api = SlowMemories(), store = Store(api: api)
+        await api.failLists()
+        let answer = await store.answer(.refresh)
+        XCTAssertNil(answer.problem, "the tasks did load")
+        XCTAssertFalse(answer.snapshot.tasks.isEmpty)
+        XCTAssertNil(answer.snapshot.memories)
+        XCTAssertNil(answer.snapshot.memoriesWaiting)
+        XCTAssertNotNil(answer.snapshot.memoriesProblem)
+    }
+
     func testManyLongSuggestionsStillFitInAMessage() throws {
         let many = (0..<30).map { Memory(id: "\($0)", text: String(repeating: "é", count: 300), from: "claude", createdAt: "", confirmedAt: "", replaces: .init(id: "x", text: String(repeating: "é", count: 300))) }
         let tasks = (0..<600).map { NaviTask(id: "\($0)", title: String(repeating: "é", count: 400), dueDate: "2026-03-10") }
         let sent = WatchSnapshot(tasks: tasks, isConnected: true, lastSync: nil, memories: many, now: Day.date("2026-03-10T12:00")!)
         XCTAssertGreaterThan(sent.memories!.count, 3)
-        XCTAssertEqual(sent.memories!.count + (sent.memoriesLeftOut ?? 0), 30)
+        XCTAssertEqual(sent.memoriesWaiting, 30)
         XCTAssertLessThan(try JSONEncoder().encode(sent).count, 60_000)
     }
 }
 
-/// Holds one answer back, as a slow connection would.
+/// Holds an answer back, loses one or fails, as a bad connection would.
 private actor SlowMemories: NaviAPI {
     private let demo = DemoAPI()
-    private var holdsNext = false
+    private var holdsNext = false, cancelsNext = false, losesNext = false, listsFail = false
     private(set) var isHolding = false
     func holdNext() { holdsNext = true }
     func release() { isHolding = false }
+    func cancelNext() { cancelsNext = true }
+    /// The change is made, but its answer never arrives.
+    func loseNextAnswer() { losesNext = true }
+    func failLists() { listsFail = true }
     func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data { try await demo.call(tool, arguments) }
     func app(_ name: String, _ arguments: [String: JSONValue]) async throws -> Data {
+        if name == "memories", listsFail { throw NaviError.unreachable }
+        if cancelsNext { cancelsNext = false; throw CancellationError() }
         let answer = try await demo.app(name, arguments)
+        if losesNext { losesNext = false; throw NaviError.unreachable }
         if holdsNext { holdsNext = false; isHolding = true; while isHolding { try await Task.sleep(for: .milliseconds(5)) } }
         return answer
     }

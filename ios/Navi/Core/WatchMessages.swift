@@ -12,15 +12,18 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     var tasks: [NaviTask] = []
     /// Due or overdue tasks that did not fit.
     var leftOut = 0
-    /// Suggestions waiting for a yes or no. Nil from a phone app older than this. Facts already kept are never sent.
+    /// How many suggestions wait for a yes or no. Nil if the phone doesn't know, or is older than this.
+    var memoriesWaiting: Int?
+    /// The suggestions that fit. Only in an answer to the watch: see `withoutMemories`.
     var memories: [WatchMemory]?
-    var memoriesLeftOut: Int?
+    /// Why the phone couldn't load them.
+    var memoriesProblem: String?
     /// When the phone last heard from Navi.
     var lastSync: Date?
     /// Tells a newer message from one that arrived late.
     var sentAt: Date
 
-    init(tasks all: [NaviTask], isConnected: Bool, lastSync: Date?, memories waiting: [Memory] = [], now: Date = Date(), limit: Int = Self.limit) {
+    init(tasks all: [NaviTask], isConnected: Bool, lastSync: Date?, memories waiting: [Memory]? = [], memoriesProblem: String? = nil, now: Date = Date(), limit: Int = Self.limit) {
         self.isConnected = isConnected; self.lastSync = lastSync; sentAt = now
         let today = Day.string(now), week = Day.add(7, to: today)
         func isDue(_ task: NaviTask) -> Bool { (task.dueDate ?? "9999") <= today }
@@ -35,14 +38,19 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
             let size = (try? encoder.encode(task).count) ?? limit
             if size <= room { room -= size + 1; tasks.append(task) } else if isDue(task) { leftOut += 1 }
         }
+        self.memoriesProblem = memoriesProblem
+        guard let waiting else { return }
         var sent: [WatchMemory] = [], space = 10_000 // on top of `limit`, and together still well under Apple's
         for memory in waiting.map(WatchMemory.init) {
             let size = (try? encoder.encode(memory).count) ?? space + 1
             guard size <= space else { break }
             space -= size + 1; sent.append(memory)
         }
-        memories = sent; memoriesLeftOut = waiting.count - sent.count
+        memories = sent; memoriesWaiting = waiting.count
     }
+
+    /// For anything sent without being asked. The system keeps those messages on both devices, and memories shouldn't be stored there.
+    var withoutMemories: WatchSnapshot { var copy = self; copy.memories = nil; return copy }
 }
 
 /// A suggested memory, cut down to what is needed to say yes or no.
@@ -65,7 +73,14 @@ enum WatchRequest: Codable, Equatable, Sendable {
     case keepMemory(id: String, version: Int)
     case discardMemory(id: String, version: Int)
 
-    var isAboutMemory: Bool { switch self { case .keepMemory, .discardMemory: true; default: false } }
+    /// Only Navi's own apps may do these.
+    var memoryChange: (name: String, arguments: [String: JSONValue])? {
+        switch self {
+        case .keepMemory(let id, let version): ("keepMemory", ["id": .string(id), "expectedVersion": .int(version)])
+        case .discardMemory(let id, let version): ("forgetMemory", ["id": .string(id), "forgotten": .bool(true), "expectedVersion": .int(version)])
+        default: nil
+        }
+    }
 }
 
 struct WatchReply: Codable, Sendable {
@@ -92,14 +107,9 @@ extension NaviAPI {
             let item = changes.merging(["id": .string(id), "expectedVersion": .int(version)]) { $1 }
             return try await call("update_tasks", ["updates": .array([.object(item)])], as: [NaviTask].self)
         }
+        if let change = request.memoryChange { _ = try await app(change.name, change.arguments); return [] }
         switch request {
-        case .refresh: return []
-        case .keepMemory(let id, let version):
-            _ = try await app("keepMemory", ["id": .string(id), "expectedVersion": .int(version)])
-            return []
-        case .discardMemory(let id, let version):
-            _ = try await app("forgetMemory", ["id": .string(id), "forgotten": .bool(true), "expectedVersion": .int(version)])
-            return []
+        case .refresh, .keepMemory, .discardMemory: return []
         case .complete(let id, let version): return try await update(id, version, ["status": .string("done")])
         case .undo(let task, let version): return try await update(task.id, version, ["status": .string(task.status), "dueDate": .optional(task.dueDate), "remindAt": .optional(task.remindAt)])
         case .create(let title, let dueDate, let requestId):

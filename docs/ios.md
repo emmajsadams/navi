@@ -32,7 +32,7 @@ Times are wall-clock times: 9:00 means 9:00 wherever the phone is. iOS allows 64
 
 What every AI connected to Navi knows about you ([how it works](mcp.md#memory)). Suggestions wait at the top, with your own words and where they came from: keep, edit or discard them. Tap a kept fact to edit or forget it. Forgotten ones can be restored or deleted for good.
 
-Keeping a memory is not an MCP tool, so an AI can't approve its own suggestion. For this one screen the app calls `/api/app`, on the same server and with the same token. It needs a connection; memories are never saved on the phone.
+Keeping a memory is not an MCP tool, so an AI can't approve its own suggestion. For this one screen the app calls `/api/app`, on the same server and with the same token. It needs a connection, and the app doesn't save memories on the phone.
 
 ## iPhone Duo
 

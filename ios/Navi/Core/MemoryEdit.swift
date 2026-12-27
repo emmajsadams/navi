@@ -38,10 +38,26 @@ final class MemoryEdit: Identifiable {
                     let forgotten = now.forgotten.contains { $0.id == memory.id }
                     throw NaviError.rejected(forgotten ? "This memory was forgotten somewhere else, so your change can't be saved. Restore it under Forgotten first." : "This memory was deleted somewhere else, so your change can't be saved. Copy your text and add it as a new memory.")
                 }
+                guard new.version != memory.version else { throw NaviError.rejected("This was changed somewhere else, so nothing was saved. Try again.") }
+                // An earlier try did get through, and only its answer was lost.
+                if now.kept.contains(new), new.text == Memory.oneLine(text), new.mayChange == mayChange { return }
                 theirs = new
                 throw CancellationError()
             }
         }
+    }
+    /// What to say about the version saved somewhere else.
+    var theirsMessage: String {
+        guard let theirs else { return "" }
+        if theirs.text == memory?.text, let old = theirs.replaces { return "Keeping it now replaces “\(old.text)”. Nothing has been saved." }
+        return "It now says “\(theirs.text)”. Nothing has been saved."
+    }
+    /// True if it was forgotten.
+    func forget(in store: Store) async -> Bool {
+        guard let memory, !saving else { return false }
+        saving = true
+        defer { saving = false }
+        return await store.attempt(report: { self.problem = $0 }) { try await store.forget(memory) }
     }
     func replaceTheirs(in store: Store) async -> Bool {
         if let theirs { memory = theirs; self.theirs = nil }

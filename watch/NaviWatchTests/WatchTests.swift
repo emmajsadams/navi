@@ -76,9 +76,26 @@ final class WatchTests: XCTestCase {
         XCTAssertEqual(store.memoriesWaiting, 0)
         do { try await store.keep(second); XCTFail("should fail") } catch {}
     }
+    @MainActor func testMemoriesComeOnlyInAnswers() async throws {
+        let store = WatchStore(phone: DemoPhone())
+        await store.refresh()
+        let shown = store.memories
+        XCTAssertEqual(shown.count, 2)
+        func pushed(_ waiting: Int?, connected: Bool = true) -> WatchSnapshot {
+            var new = store.snapshot!.withoutMemories
+            new.memoriesWaiting = waiting; new.isConnected = connected; new.sentAt = Date()
+            return new
+        }
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(pushed(2)), as: UTF8.self).contains(shown[0].text), "the system stores what is pushed")
+        store.receive(pushed(2)); XCTAssertEqual(store.memories, shown)
+        store.receive(pushed(nil)); XCTAssertEqual(store.memories, shown, "the phone not knowing doesn't mean there are none")
+        store.receive(pushed(3)); XCTAssertEqual(store.memories, []); XCTAssertEqual(store.memoriesWaiting, 3)
+        await store.refresh(); XCTAssertEqual(store.memories, shown)
+        store.receive(pushed(nil, connected: false)); XCTAssertEqual(store.memories, []); XCTAssertEqual(store.memoriesWaiting, 0)
+    }
     func testAPhoneAppWithoutMemoryStillWorks() throws {
         var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(snapshot([task("a", "2026-03-10")]))) as! [String: Any]
-        old["memories"] = nil; old["memoriesLeftOut"] = nil
+        old["memories"] = nil; old["memoriesWaiting"] = nil
         let read = try JSONDecoder().decode(WatchSnapshot.self, from: JSONSerialization.data(withJSONObject: old))
         XCTAssertNil(read.memories)
         XCTAssertEqual(read.tasks.map(\.id), ["a"])

@@ -142,7 +142,7 @@ struct MemorySheet: View {
             Button("Replace it with mine", role: .destructive) { Task { await model.saveMemory(replacing: true) } }
             Button("Use the other version") { model.memoryEdit = nil }
             Button("Keep editing", role: .cancel) { edit.theirs = nil }
-        } message: { Text("It now says “\($0.text)”. Nothing has been saved.") }
+        } message: { _ in Text(edit.theirsMessage) }
         .modifier(FailureAlert(text: $edit.problem))
     }
 }

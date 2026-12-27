@@ -45,7 +45,7 @@ final class WatchStore {
 
     var due: DueTasks { DueTasks(snapshot, on: today) }
     var memories: [WatchMemory] { snapshot?.memories ?? [] }
-    var memoriesWaiting: Int { memories.count + (snapshot?.memoriesLeftOut ?? 0) }
+    var memoriesWaiting: Int { snapshot?.memoriesWaiting ?? 0 }
 
     // MARK: Reading
 
@@ -55,14 +55,17 @@ final class WatchStore {
     func receive(_ new: WatchSnapshot) {
         if let snapshot, new.sentAt < snapshot.sentAt { return }
         let old = snapshot
+        var new = new
+        // Only an answer has the memories themselves. Keep the ones on screen while their number is the same or not known.
+        if new.memories == nil, new.isConnected, let old, new.memoriesWaiting == nil || new.memoriesWaiting == old.memoriesWaiting {
+            new.memories = old.memories; new.memoriesWaiting = old.memoriesWaiting
+        }
         snapshot = new
         dayMayHaveChanged()
         if !new.isConnected { undo = nil; unsent = [] }
         if let synced = new.lastSync, synced > old?.lastSync ?? .distantPast { problem = nil }
         guard saves else { return }
-        var kept = new
-        kept.memories = nil; kept.memoriesLeftOut = nil // they can only be answered with the phone nearby, so there is no need to store them here
-        SavedTasks(snapshot: kept, isDemo: isDemo).save()
+        SavedTasks(snapshot: new.withoutMemories, isDemo: isDemo).save()
         if old?.tasks != new.tasks || old?.leftOut != new.leftOut || old?.isConnected != new.isConnected { WidgetCenter.shared.reloadAllTimelines() }
         Reminders.shared.sync(new)
     }

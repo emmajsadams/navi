@@ -72,12 +72,43 @@ struct Memory: Codable, Identifiable, Hashable, Sendable {
     var wasKept: Bool?
 
     var source: String { "\(from == "you" ? "Added by you" : "From \(from)"), \(Self.day(createdAt))" }
+    /// How Navi stores a fact.
+    static func oneLine(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
     var lastConfirmed: String { "Last confirmed \(Self.day(confirmedAt))" }
     private static func day(_ stamp: String) -> String {
         (try? Date(stamp, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)))?.formatted(date: .abbreviated, time: .omitted) ?? ""
     }
 }
-struct Memories: Codable, Equatable, Sendable { var waiting: [Memory] = []; var kept: [Memory] = []; var forgotten: [Memory] = [] }
+struct Memories: Codable, Equatable, Sendable {
+    var waiting: [Memory] = [], kept: [Memory] = [], forgotten: [Memory] = []
+
+    /// What a change that was saved does to these lists. `answer` is the memory as it is now.
+    mutating func apply(_ change: String, _ arguments: [String: JSONValue], answer: Memory?) {
+        func isIt(_ memory: Memory) -> Bool { arguments["id"] == .string(memory.id) }
+        if change == "deleteMemory" { forgotten.removeAll(where: isIt); return }
+        guard var new = answer else { return }
+        let before = (waiting + kept + forgotten).first { $0.id == new.id }
+        let place = kept.firstIndex { $0.id == new.id }
+        waiting.removeAll { $0.id == new.id }; forgotten.removeAll { $0.id == new.id }
+        new.wasKept = nil; new.replaces = nil
+        if change == "forgetMemory", arguments["forgotten"] == .bool(true) {
+            if let place { kept.remove(at: place) }
+            new.wasKept = place != nil
+            forgotten.insert(new, at: 0)
+        } else if change == "forgetMemory", before?.wasKept == false {
+            waiting.append(new)
+        } else if let place {
+            kept[place] = new
+        } else {
+            if let old = before?.replaces, let at = kept.firstIndex(where: { $0.id == old.id }) {
+                var gone = kept.remove(at: at)
+                gone.wasKept = true
+                forgotten.insert(gone, at: 0)
+            }
+            kept.append(new)
+        }
+    }
+}
 
 struct TaskPage: Codable, Sendable { var tasks: [NaviTask]; var truncated: Bool }
 struct Saved: Codable, Sendable { var id: String; var title: String; var version: Int }

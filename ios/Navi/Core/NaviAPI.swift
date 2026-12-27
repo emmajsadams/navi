@@ -116,7 +116,9 @@ final class LiveAPI: NSObject, NaviAPI, URLSessionTaskDelegate {
         return Data(text.utf8)
     }
     func app(_ name: String, _ arguments: [String: JSONValue]) async throws -> Data {
-        let (data, status) = try await send(AppRequest(fn: name, args: arguments), to: URL(string: "/api/app", relativeTo: connection.url)!.absoluteURL)
+        // Without a web app in front, the database answers this itself, at a shorter path.
+        let path = connection.url.host()?.hasSuffix(".convex.site") == true ? "/app" : "/api/app"
+        let (data, status) = try await send(AppRequest(fn: name, args: arguments), to: URL(string: path, relativeTo: connection.url)!.absoluteURL)
         guard let answer = try? JSONDecoder().decode(AppResponse.self, from: data) else { throw status == 404 ? NaviError.noMemory : .unexpected("status \(status)") }
         if let error = answer.error { throw Self.failure(error) }
         guard status == 200, let value = answer.value else { throw NaviError.unexpected("status \(status)") }

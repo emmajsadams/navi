@@ -81,13 +81,14 @@ actor DemoAPI: NaviAPI {
     func app(_ name: String, _ arguments: [String: JSONValue]) async throws -> Data {
         if name == "memories" { return try JSONEncoder().encode(memories) }
         if CommandLine.arguments.contains("-offline") { throw NaviError.unreachable }
-        let text: String? = if case .string(let s)? = arguments["text"] { s.trimmingCharacters(in: .whitespacesAndNewlines) } else { nil }
+        let text: String? = if case .string(let s)? = arguments["text"] { Memory.oneLine(s) } else { nil }
         if let t = text, t.isEmpty || t.utf16.count > 300 { throw NaviError.rejected("Memory must be 1 to 300 characters") }
         if name == "addMemory" {
             made += 1
             let now = Self.stamp(Date())
-            memories.kept.append(Memory(id: "new-memory\(made)", text: text ?? "", from: "you", mayChange: arguments["mayChange"] == .bool(true), createdAt: now, confirmedAt: now))
-            return Data("{}".utf8)
+            let new = Memory(id: "new-memory\(made)", text: text ?? "", from: "you", mayChange: arguments["mayChange"] == .bool(true), createdAt: now, confirmedAt: now)
+            memories.kept.append(new)
+            return try JSONEncoder().encode(new)
         }
         let lists: [WritableKeyPath<Memories, [Memory]>] = [\.waiting, \.kept, \.forgotten]
         guard let list = lists.first(where: { memories[keyPath: $0].contains { .string($0.id) == arguments["id"] } }),
@@ -121,7 +122,7 @@ actor DemoAPI: NaviAPI {
         case "deleteMemory": memories[keyPath: list].remove(at: i)
         default: throw NaviError.rejected("Not in the demo")
         }
-        return Data("{}".utf8)
+        return try JSONEncoder().encode(memory)
     }
 
     private func change(_ item: JSONValue) throws -> NaviTask {

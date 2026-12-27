@@ -36,6 +36,7 @@ final class Store {
     private var writes = 0
     private var noteSearch = ""
     private var memoryLoads = 0
+    private var memoryShown = 0 // answers to this load and older ones are out of date
     private var session = 0 // changes on connect and disconnect, so replies from an old connection are ignored
     private var refreshing: Task<Void, Error>?
 
@@ -136,14 +137,18 @@ final class Store {
         guard let api else { return }
         let started = session
         memoryLoads += 1
-        let load = memoryLoads // only the newest load counts, so a slow old answer can't undo a change
+        let load = memoryLoads // a slow old answer can't undo a change or a newer answer
         do {
             let found = try await api.memories()
-            guard started == session, load == memoryLoads else { return }
-            let isNews = memories?.waiting != found.waiting
-            memories = found; memoriesProblem = nil
-            if isNews { onChange?() }
-        } catch is CancellationError {} catch { if started == session, load == memoryLoads { memoriesProblem = error.localizedDescription } }
+            guard started == session, load > memoryShown else { return }
+            memoryShown = load; memoriesProblem = nil
+            show(found)
+        } catch is CancellationError {} catch { if started == session, load > memoryShown { memoriesProblem = error.localizedDescription } }
+    }
+    private func show(_ found: Memories) {
+        let isNews = memories?.waiting != found.waiting
+        memories = found
+        if isNews { onChange?() }
     }
 
     // MARK: Changing
@@ -151,8 +156,11 @@ final class Store {
     private func changeMemory(_ name: String, _ arguments: [String: JSONValue]) async throws {
         guard let api else { throw NaviError.notConnected }
         let started = session
-        _ = try await api.app(name, arguments)
+        let answer = try await api.app(name, arguments)
         guard started == session else { throw CancellationError() }
+        memoryShown = memoryLoads // anything still loading may be from before this
+        // Shown at once, so a change that was saved never looks undone if the list can't be loaded now.
+        if var now = memories { now.apply(name, arguments, answer: try? JSONDecoder().decode(Memory.self, from: answer)); show(now) }
         await loadMemories()
     }
     private func changeMemory(_ name: String, _ memory: Memory, _ more: [String: JSONValue] = [:]) async throws {
@@ -254,7 +262,7 @@ final class Store {
 
     // MARK: Apple Watch
 
-    var watchSnapshot: WatchSnapshot { WatchSnapshot(tasks: tasks, isConnected: isConnected, lastSync: lastSync, memories: memories?.waiting ?? []) }
+    var watchSnapshot: WatchSnapshot { WatchSnapshot(tasks: tasks, isConnected: isConnected, lastSync: lastSync, memories: memories?.waiting, memoriesProblem: memoriesProblem) }
 
     /// Does what the watch asked, then answers with the newest list, so the watch always ends up showing what is really there.
     func answer(_ request: WatchRequest) async -> WatchReply {
@@ -267,9 +275,13 @@ final class Store {
                 return WatchReply(snapshot: watchSnapshot)
             }
             let started = session
+            if let change = request.memoryChange {
+                try await changeMemory(change.name, change.arguments)
+                return WatchReply(snapshot: watchSnapshot)
+            }
             let changed = try await api.perform(request)
             guard started == session else { throw NaviError.notConnected }
-            if request.isAboutMemory { await loadMemories() } else { await apply(changed) }
+            await apply(changed)
             if case .complete(let id, _) = request { Notifications.shared.clearFailure(task: id) }
             return WatchReply(snapshot: watchSnapshot, version: changed.first?.version)
         } catch NaviError.unreachable where request != .refresh {
