@@ -44,6 +44,8 @@ final class WatchStore {
     }
 
     var due: DueTasks { DueTasks(snapshot, on: today) }
+    var memories: [WatchMemory] { snapshot?.memories ?? [] }
+    var memoriesWaiting: Int { memories.count + (snapshot?.memoriesLeftOut ?? 0) }
 
     // MARK: Reading
 
@@ -58,7 +60,9 @@ final class WatchStore {
         if !new.isConnected { undo = nil; unsent = [] }
         if let synced = new.lastSync, synced > old?.lastSync ?? .distantPast { problem = nil }
         guard saves else { return }
-        SavedTasks(snapshot: new, isDemo: isDemo).save()
+        var kept = new
+        kept.memories = nil; kept.memoriesLeftOut = nil // they can only be answered with the phone nearby, so there is no need to store them here
+        SavedTasks(snapshot: kept, isDemo: isDemo).save()
         if old?.tasks != new.tasks || old?.leftOut != new.leftOut || old?.isConnected != new.isConnected { WidgetCenter.shared.reloadAllTimelines() }
         Reminders.shared.sync(new)
     }
@@ -104,6 +108,9 @@ final class WatchStore {
         do { try await ask(.undo(offer.task, version: offer.version)) }
         catch let problem as PhoneProblem where problem.isUnsure || problem == .away { offerUndo(offer); throw problem }
     }
+
+    func keep(_ memory: WatchMemory) async throws { try await ask(.keepMemory(id: memory.id, version: memory.version)) }
+    func discard(_ memory: WatchMemory) async throws { try await ask(.discardMemory(id: memory.id, version: memory.version)) }
 
     /// Runs a change and reports a failure instead of hiding it.
     func attempt(_ change: () async throws -> Void) async {

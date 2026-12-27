@@ -5,6 +5,9 @@ struct RootView: View {
     @State private var tab = "today"
     @State private var opened: NaviTask?
 
+    /// Red is only for overdue tasks and problems.
+    init() { UITabBarItem.appearance().badgeColor = .swipe }
+
     var body: some View {
         @Bindable var store = store
         Group {
@@ -13,6 +16,7 @@ struct RootView: View {
                     TodayView().tabItem { Label("Today", systemImage: "sun.max") }.tag("today")
                     BrowseView().tabItem { Label("Tasks", systemImage: "checklist") }.tag("tasks")
                     NotesView().tabItem { Label("Notes", systemImage: "note.text") }.tag("notes")
+                    MemoryView().tabItem { Label("Memory", systemImage: "brain") }.tag("memory").badge(store.memories?.waiting.count ?? 0)
                     SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag("settings")
                 }
             } else {
@@ -90,7 +94,7 @@ struct Panels: ViewModifier {
     func body(content: Content) -> some View { content.scrollContentBackground(.hidden).background(Color(.background)) }
 }
 extension UIColor {
-    /// The accent for light mode, in both modes: iOS puts white on swipe buttons, which the pale dark-mode accent would hide.
+    /// The accent for light mode, in both modes: iOS puts white on swipe buttons, and tab badges, which the pale dark-mode accent would hide.
     static let swipe = UIColor(resource: .accent).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
 }
 /// For headings, footers, values and prompts, where the system's own grey is too pale on Navi's background.

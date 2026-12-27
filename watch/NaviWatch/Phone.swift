@@ -78,7 +78,7 @@ struct DemoPhone: Phone {
     private let reminder = CommandLine.arguments.contains("-reminder") ? Day.stamp(Date().addingTimeInterval(60)) : nil
 
     func ask(_ request: WatchRequest) async throws -> WatchReply {
-        func snapshot() async throws -> WatchSnapshot { WatchSnapshot(tasks: try await api.openTasks(), isConnected: true, lastSync: Date()) }
+        func snapshot() async throws -> WatchSnapshot { WatchSnapshot(tasks: try await api.openTasks(), isConnected: true, lastSync: Date(), memories: (try? await api.memories().waiting) ?? []) }
         do {
             if let reminder, try await !api.openTasks().contains(where: { $0.title == "Stretch" }) {
                 let task: [String: JSONValue] = ["title": .string("Stretch"), "dueDate": .string(Day.string(Date())), "remindAt": .string(reminder)]

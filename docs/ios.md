@@ -1,6 +1,6 @@
 # iPhone app
 
-A SwiftUI app in `ios/`, iOS 17 or later, with no third-party code. It calls the same MCP endpoint as every other client (`find_tasks`, `update_tasks` and so on), so there is no second API.
+A SwiftUI app in `ios/`, iOS 17 or later, with no third-party code. It calls the same MCP endpoint as every other client (`find_tasks`, `update_tasks` and so on). Only the Memory screen uses another address, explained below.
 
 ## Put it on your phone
 
@@ -27,6 +27,12 @@ Any client can set `remindAt` on a task. The app turns those into local notifica
 A repeating task moves on when you mark it done. If you skip one, the phone still reminds you at the next 7 occurrences, each with the same task to complete.
 
 Times are wall-clock times: 9:00 means 9:00 wherever the phone is. iOS allows 64 pending notifications per app; Navi schedules the soonest 56 and adds the rest at later syncs.
+
+## Memory
+
+What every AI connected to Navi knows about you ([how it works](mcp.md#memory)). Suggestions wait at the top, with your own words and where they came from: keep, edit or discard them. Tap a kept fact to edit or forget it. Forgotten ones can be restored or deleted for good.
+
+Keeping a memory is not an MCP tool, so an AI can't approve its own suggestion. For this one screen the app calls `/api/app`, on the same server and with the same token. It needs a connection; memories are never saved on the phone.
 
 ## iPhone Duo
 

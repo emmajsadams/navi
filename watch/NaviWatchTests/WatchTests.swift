@@ -31,7 +31,7 @@ final class WatchTests: XCTestCase {
     }
 
     func testMessagesSurviveTheTrip() throws {
-        for request in [WatchRequest.refresh, .complete(id: "a", version: 3), .undo(task("a", "2026-03-10"), version: 4), .create(title: "Hi", dueDate: "2026-03-10", requestId: "r")] {
+        for request in [WatchRequest.refresh, .complete(id: "a", version: 3), .undo(task("a", "2026-03-10"), version: 4), .create(title: "Hi", dueDate: "2026-03-10", requestId: "r"), .keepMemory(id: "m", version: 1), .discardMemory(id: "m", version: 2)] {
             XCTAssertEqual(WatchMessage.decode(WatchRequest.self, from: try WatchMessage.encode(request)), request)
         }
         XCTAssertNil(WatchMessage.decode(WatchRequest.self, from: ["other": "thing"]))
@@ -63,6 +63,26 @@ final class WatchTests: XCTestCase {
     }
 
     // MARK: Changes
+
+    @MainActor func testKeepingAndDiscardingMemories() async throws {
+        let store = WatchStore(phone: DemoPhone())
+        await store.refresh()
+        XCTAssertEqual(store.memoriesWaiting, 2)
+        let first = store.memories[0], second = store.memories[1]
+        XCTAssertEqual(first.replaces, "Works at a bookshop")
+        try await store.keep(first)
+        XCTAssertEqual(store.memories, [second])
+        try await store.discard(second)
+        XCTAssertEqual(store.memoriesWaiting, 0)
+        do { try await store.keep(second); XCTFail("should fail") } catch {}
+    }
+    func testAPhoneAppWithoutMemoryStillWorks() throws {
+        var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(snapshot([task("a", "2026-03-10")]))) as! [String: Any]
+        old["memories"] = nil; old["memoriesLeftOut"] = nil
+        let read = try JSONDecoder().decode(WatchSnapshot.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(read.memories)
+        XCTAssertEqual(read.tasks.map(\.id), ["a"])
+    }
 
     @MainActor func testUndoBringsBackTheDateAndReminder() async throws {
         let store = WatchStore(phone: DemoPhone())

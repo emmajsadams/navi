@@ -55,7 +55,7 @@ struct TaskList: View {
     private var title: String {
         if !words.isEmpty { return "Search" }
         return switch model.place {
-        case .today, .notes, nil: "Today"
+        case .today, .notes, .memory, nil: "Today"
         case .all: "Tasks"
         case .reminders: "With a reminder"
         case .undated: "No due date"
@@ -77,7 +77,7 @@ struct TaskList: View {
         case .undated: return one { $0.dueDate == nil }
         case .project(let name): return one { $0.project == name }
         case .noProject: return one { $0.project == nil }
-        case .today, .notes, nil:
+        case .today, .notes, .memory, nil:
             let today = Day.string(Date()), week = Day.add(7, to: today), overdue = overdue
             var out = [Group(title: "Due today", tasks: store.tasks.filter { $0.dueDate == today }.sorted(by: NaviTask.urgentFirst), showsDue: false)]
             if !overdue.isEmpty { out.append(Group(title: "Overdue (\(overdue.count))", tasks: showAllOverdue ? overdue : Array(overdue.prefix(5)))) }

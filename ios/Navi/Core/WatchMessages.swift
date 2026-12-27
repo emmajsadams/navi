@@ -12,12 +12,15 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     var tasks: [NaviTask] = []
     /// Due or overdue tasks that did not fit.
     var leftOut = 0
+    /// Suggestions waiting for a yes or no. Nil from a phone app older than this. Facts already kept are never sent.
+    var memories: [WatchMemory]?
+    var memoriesLeftOut: Int?
     /// When the phone last heard from Navi.
     var lastSync: Date?
     /// Tells a newer message from one that arrived late.
     var sentAt: Date
 
-    init(tasks all: [NaviTask], isConnected: Bool, lastSync: Date?, now: Date = Date(), limit: Int = Self.limit) {
+    init(tasks all: [NaviTask], isConnected: Bool, lastSync: Date?, memories waiting: [Memory] = [], now: Date = Date(), limit: Int = Self.limit) {
         self.isConnected = isConnected; self.lastSync = lastSync; sentAt = now
         let today = Day.string(now), week = Day.add(7, to: today)
         func isDue(_ task: NaviTask) -> Bool { (task.dueDate ?? "9999") <= today }
@@ -32,7 +35,23 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
             let size = (try? encoder.encode(task).count) ?? limit
             if size <= room { room -= size + 1; tasks.append(task) } else if isDue(task) { leftOut += 1 }
         }
+        var sent: [WatchMemory] = [], space = 10_000 // on top of `limit`, and together still well under Apple's
+        for memory in waiting.map(WatchMemory.init) {
+            let size = (try? encoder.encode(memory).count) ?? space + 1
+            guard size <= space else { break }
+            space -= size + 1; sent.append(memory)
+        }
+        memories = sent; memoriesLeftOut = waiting.count - sent.count
     }
+}
+
+/// A suggested memory, cut down to what is needed to say yes or no.
+struct WatchMemory: Codable, Equatable, Identifiable, Sendable {
+    var id: String, text: String, from: String
+    /// The kept fact it takes the place of.
+    var replaces: String?
+    var version: Int
+    init(_ memory: Memory) { id = memory.id; text = memory.text; from = memory.from; replaces = memory.replaces?.text; version = memory.version }
 }
 
 /// Everything a watch can ask for. The phone does nothing else on its behalf.
@@ -43,6 +62,10 @@ enum WatchRequest: Codable, Equatable, Sendable {
     case undo(NaviTask, version: Int)
     /// `requestId` stays the same across retries, so trying again never creates a duplicate.
     case create(title: String, dueDate: String, requestId: String)
+    case keepMemory(id: String, version: Int)
+    case discardMemory(id: String, version: Int)
+
+    var isAboutMemory: Bool { switch self { case .keepMemory, .discardMemory: true; default: false } }
 }
 
 struct WatchReply: Codable, Sendable {
@@ -71,6 +94,12 @@ extension NaviAPI {
         }
         switch request {
         case .refresh: return []
+        case .keepMemory(let id, let version):
+            _ = try await app("keepMemory", ["id": .string(id), "expectedVersion": .int(version)])
+            return []
+        case .discardMemory(let id, let version):
+            _ = try await app("forgetMemory", ["id": .string(id), "forgotten": .bool(true), "expectedVersion": .int(version)])
+            return []
         case .complete(let id, let version): return try await update(id, version, ["status": .string("done")])
         case .undo(let task, let version): return try await update(task.id, version, ["status": .string(task.status), "dueDate": .optional(task.dueDate), "remindAt": .optional(task.remindAt)])
         case .create(let title, let dueDate, let requestId):

@@ -53,6 +53,32 @@ struct Note: Codable, Identifiable, Hashable, Sendable {
     var version: Int
 }
 
+/// A short fact about the owner. Every AI reads the kept ones; a waiting one is only a suggestion.
+struct Memory: Codable, Identifiable, Hashable, Sendable {
+    struct Replaced: Codable, Hashable, Sendable { var id: String; var text: String }
+    var id: String
+    var text: String
+    var quote: String?
+    var from: String
+    var mayChange = false
+    /// It can change and hasn't been confirmed for six months.
+    var checkAgain = false
+    var createdAt: String
+    var confirmedAt: String
+    var version = 1
+    /// The kept fact this suggestion takes the place of.
+    var replaces: Replaced?
+    /// For a forgotten one: false if it was a suggestion that was turned down.
+    var wasKept: Bool?
+
+    var source: String { "\(from == "you" ? "Added by you" : "From \(from)"), \(Self.day(createdAt))" }
+    var lastConfirmed: String { "Last confirmed \(Self.day(confirmedAt))" }
+    private static func day(_ stamp: String) -> String {
+        (try? Date(stamp, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)))?.formatted(date: .abbreviated, time: .omitted) ?? ""
+    }
+}
+struct Memories: Codable, Equatable, Sendable { var waiting: [Memory] = []; var kept: [Memory] = []; var forgotten: [Memory] = [] }
+
 struct TaskPage: Codable, Sendable { var tasks: [NaviTask]; var truncated: Bool }
 struct Saved: Codable, Sendable { var id: String; var title: String; var version: Int }
 struct NotePage: Codable, Sendable { var notes: [NoteSummary]; var total: Int }

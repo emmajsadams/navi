@@ -13,13 +13,15 @@ struct MainWindow: View {
                 NavigationSplitView {
                     Sidebar().navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 300)
                 } content: {
-                    Group { if model.place == .notes { NoteList() } else { TaskList() } }
+                    Group { if model.place == .notes { NoteList() } else if model.place == .memory { MemoryList() } else { TaskList() } }
                         .background(Color.paper)
                         .navigationSplitViewColumnWidth(min: 300, ideal: 400, max: 640)
                 } detail: {
                     Group {
                         if model.place == .notes {
                             if let note = model.note { NoteDetail(edit: note).id(ObjectIdentifier(note)) } else { Nothing(title: "No note open", detail: "Pick one from the list.") }
+                        } else if model.place == .memory {
+                            if let memory = model.memory { MemoryDetail(memory: memory).id(memory.id) } else { Nothing(title: "No memory open", detail: "Pick one from the list.") }
                         } else {
                             if let task = model.task { TaskDetail(edit: task).id(ObjectIdentifier(task)) } else { Nothing(title: "No task open", detail: "Pick one from the list.") }
                         }
@@ -27,10 +29,11 @@ struct MainWindow: View {
                     .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.paper)
                 }
-                .searchable(text: $model.search, isPresented: $model.isSearching, prompt: model.place == .notes ? "Search notes" : "Search open tasks")
+                .searchable(text: $model.search, isPresented: $model.isSearching, prompt: model.place == .notes ? "Search notes" : model.place == .memory ? "Search memory" : "Search open tasks")
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         if model.place == .notes { Button("Add note", systemImage: "plus") { model.startNote() }.help("Add a note") }
+                        else if model.place == .memory { Button("Add memory", systemImage: "plus") { model.startMemory() }.help("Add a memory") }
                         else { Button("Add task", systemImage: "plus") { model.startTask() }.help("Add a task") }
                     }
                 }
@@ -44,7 +47,8 @@ struct MainWindow: View {
         .onChange(of: model.place) { if model.place == .notes || model.search.isEmpty { return }; model.isSearching = true }
         .sheet(item: $model.newTask) { NewTaskSheet(edit: $0) }
         .sheet(item: $model.newNote) { NewNoteSheet(edit: $0) }
-        .modifier(FailureAlert(text: Binding { model.newTask == nil && model.newNote == nil ? store.failure : nil } set: { store.failure = $0 }))
+        .sheet(item: $model.memoryEdit) { MemorySheet(edit: $0) }
+        .modifier(FailureAlert(text: Binding { model.isAdding ? nil : store.failure } set: { store.failure = $0 }))
         .confirmationDialog("Move “\(model.trashing?.title ?? "")” to the trash?", isPresented: Binding { model.trashing != nil } set: { if !$0 { model.trashing = nil } }, presenting: model.trashing) { task in
             Button("Move to Trash", role: .destructive) { Task { await model.trash(task) } }
         } message: { task in Text((model.tasks[task.id]?.isChanged == true ? "Your unsaved changes to it will be lost. " : "") + "Navi keeps it in the trash. This app can't restore it yet, but any AI connected to Navi can.") }
@@ -68,7 +72,7 @@ private struct Sidebar: View {
         ]
         let projects = store.projects.map { Row(title: $0.name, icon: "folder", count: $0.count, place: .project($0.name)) }
             + (loose > 0 && !store.projects.isEmpty ? [Row(title: "No project", icon: "questionmark.folder", count: loose, place: .noProject)] : [])
-        let notes = [Row(title: "Notes", icon: "note.text", count: 0, place: .notes)]
+        let notes = [Row(title: "Notes", icon: "note.text", count: 0, place: .notes), Row(title: "Memory", icon: "brain", count: store.memories?.waiting.count ?? 0, place: .memory)]
         let order = (first + tasks + projects + notes).map(\.place)
         ScrollViewReader { scroll in
             ScrollView {

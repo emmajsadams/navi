@@ -37,6 +37,9 @@ struct TodayView: View {
             if !due.overdue.isEmpty {
                 Section("Overdue (\(due.overdue.count))") { ForEach(due.overdue) { TaskRow(task: $0, today: store.today) } }
             }
+            if store.memoriesWaiting > 0 {
+                Section { NavigationLink { MemoryView() } label: { Label("\(store.memoriesWaiting) \(store.memoriesWaiting == 1 ? "memory" : "memories") to check", systemImage: "brain").foregroundStyle(.primaryText) }.panel() }
+            }
             if due.leftOut > 0 { Text("\(due.leftOut) more on your iPhone").font(.footnote).foregroundStyle(.secondaryText).listRowBackground(Color.clear) }
         }
         .scrollContentBackground(.hidden)
@@ -141,6 +144,6 @@ private struct ConnectView: View {
     }
 }
 
-private extension View {
+extension View {
     func panel() -> some View { listRowBackground(RoundedRectangle(cornerRadius: 12).fill(Color.panel)) }
 }
