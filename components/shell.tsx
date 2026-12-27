@@ -16,19 +16,19 @@ export function Shell({ children }: { children: ReactNode }) { return <NaviProvi
 function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { openedTask, problem, data } = useNavi();
-  const [findingOn, setFindingOn] = useState<string | null>(null), finding = findingOn === path; // it belongs to one page, so leaving closes it
-  const setFinding = (on: boolean) => setFindingOn(on ? path : null);
+  const [finding, setFinding] = useState(false);
+  useEffect(() => () => setFinding(false), [path]); // leaving a page closes it
   // Pages hold no data of their own, so having them ready in full (prefetch) makes going to one immediate.
   const waiting = useSyncExternalStore(drafts.watch, drafts.waiting, drafts.waiting);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setFindingOn((on) => (on === path ? null : path)); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setFinding((f) => !f); }
       const typing = (e.target as HTMLElement).closest?.("input, textarea, select, dialog");
       if (e.key === "n" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { const box = document.getElementById("quick-add"); if (box) { e.preventDefault(); box.focus(); } }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [path]);
+  }, []);
   return <div className="app">
     <a className="skip" href="#main">Skip to content</a>
     <nav className="rail" aria-label="Main">

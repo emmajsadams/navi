@@ -110,6 +110,9 @@ test("going back closes the task or search that was open", async ({ page, device
   await page.goBack();
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goForward();
+  await expect(page.locator(".today-head")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0); // and it stays closed on the way back
 });
 
 for (const action of ["createNote", "setTrashed"] as const) test(`leaving Notes before ${action} finishes stays on the new page`, async ({ page, device }) => {
