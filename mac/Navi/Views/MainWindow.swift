@@ -54,31 +54,65 @@ struct MainWindow: View {
 private struct Sidebar: View {
     @Environment(AppModel.self) private var model
     @Environment(Store.self) private var store
+    @FocusState private var focused: Bool
+
+    private struct Row: Identifiable { var title: String, icon: String, count: Int, place: AppModel.Place; var id: AppModel.Place { place } }
 
     var body: some View {
-        @Bindable var model = model
-        let today = Day.string(Date())
-        List(selection: $model.place) {
-            row("Today", "sun.max", store.tasks.filter { ($0.dueDate ?? "9999") <= today }.count, .today)
-            Section("Tasks") {
-                row("All tasks", "tray.full", store.tasks.count, .all)
-                row("With a reminder", "bell", store.tasks.filter { $0.remindAt != nil }.count, .reminders)
-                row("No due date", "calendar.badge.minus", store.tasks.filter { $0.dueDate == nil }.count, .undated)
+        let today = Day.string(Date()), loose = store.tasks.filter { $0.project == nil }.count
+        let first = [Row(title: "Today", icon: "sun.max", count: store.tasks.filter { ($0.dueDate ?? "9999") <= today }.count, place: .today)]
+        let tasks = [
+            Row(title: "All tasks", icon: "tray.full", count: store.tasks.count, place: .all),
+            Row(title: "With a reminder", icon: "bell", count: store.tasks.filter { $0.remindAt != nil }.count, place: .reminders),
+            Row(title: "No due date", icon: "calendar.badge.minus", count: store.tasks.filter { $0.dueDate == nil }.count, place: .undated),
+        ]
+        let projects = store.projects.map { Row(title: $0.name, icon: "folder", count: $0.count, place: .project($0.name)) }
+            + (loose > 0 && !store.projects.isEmpty ? [Row(title: "No project", icon: "questionmark.folder", count: loose, place: .noProject)] : [])
+        let notes = [Row(title: "Notes", icon: "note.text", count: 0, place: .notes)]
+        let order = (first + tasks + projects + notes).map(\.place)
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    group("", first)
+                    group("Tasks", tasks)
+                    if !projects.isEmpty { group("Projects", projects) }
+                    group("", notes)
+                }.padding(.horizontal, 10).padding(.vertical, 4)
             }
-            if !store.projects.isEmpty {
-                Section("Projects") {
-                    ForEach(store.projects, id: \.name) { row($0.name, "folder", $0.count, .project($0.name)) }
-                    let loose = store.tasks.filter { $0.project == nil }.count
-                    if loose > 0 { row("No project", "questionmark.folder", loose, .noProject) }
-                }
-            }
-            Section { row("Notes", "note.text", 0, .notes) }
+            .focusable().focusEffectDisabled().focused($focused)
+            .onKeyPress(.downArrow) { move(1, in: order, scroll) }
+            .onKeyPress(.upArrow) { move(-1, in: order, scroll) }
         }
-        .listStyle(.sidebar).scrollContentBackground(.hidden).background(Color.paper)
+        .background(Color.paper)
         .safeAreaInset(edge: .bottom) { SyncStatus() }
     }
-    private func row(_ title: String, _ icon: String, _ count: Int, _ place: AppModel.Place) -> some View {
-        Label(title, systemImage: icon).badge(count).tag(place)
+
+    private func group(_ title: String, _ rows: [Row]) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if !title.isEmpty { SectionTitle(title).padding(.leading, 4).padding(.bottom, 4) }
+            ForEach(rows) { row in
+                let selected = model.place == row.place
+                Button { model.place = row.place; focused = true } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: row.icon).foregroundStyle(selected ? Color.accent : .inkQuiet).frame(width: 20)
+                        Text(row.title).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if row.count > 0 { Text("\(row.count)").font(.caption).monospacedDigit().foregroundStyle(Color.inkQuiet) }
+                    }
+                    .padding(.horizontal, 8).frame(height: 30)
+                    .background(selected ? Color.selected : .clear, in: .rect(cornerRadius: 7)).contentShape(.rect)
+                }
+                .buttonStyle(.plain).id(row.place)
+                .accessibilityLabel(row.count > 0 ? "\(row.title), \(row.count)" : row.title).accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier("place-\(row.title)")
+            }
+        }
+    }
+    private func move(_ step: Int, in order: [AppModel.Place], _ scroll: ScrollViewProxy) -> KeyPress.Result {
+        let next = (model.place.flatMap { order.firstIndex(of: $0) } ?? 0) + step
+        guard order.indices.contains(next) else { return .handled }
+        model.place = order[next]
+        scroll.scrollTo(order[next])
+        return .handled
     }
 }
 

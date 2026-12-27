@@ -53,7 +53,7 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.buttons["task-1"].exists)
         app.typeKey("2", modifierFlags: .command)
         XCTAssertTrue(app.buttons["task-6"].waitForExistence(timeout: 5))
-        app.outlines.staticTexts["Studio"].firstMatch.click()
+        app.buttons["place-Studio"].click()
         XCTAssertTrue(app.buttons["task-6"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["task-2"].exists)
     }
@@ -83,7 +83,7 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         title(in: sheet).click(); title(in: sheet).typeText("Buy stamps")
         sheet.buttons["Save"].click()
-        let ok = app.buttons["OK"].firstMatch
+        let ok = app.windows.firstMatch.buttons["OK"].firstMatch // not the copy on the Touch Bar
         XCTAssertTrue(ok.waitForExistence(timeout: 5))
         shot("failed-save")
         ok.click()
@@ -91,7 +91,7 @@ final class NaviUITests: XCTestCase {
 
         // Quitting asks first, and going back keeps the text.
         sheet.buttons["Cancel"].click()
-        app.buttons["Discard"].firstMatch.click()
+        app.windows.firstMatch.buttons["Discard"].firstMatch.click()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
         app.buttons["task-2"].click()
         let field = title(in: app.windows.firstMatch)
@@ -109,7 +109,7 @@ final class NaviUITests: XCTestCase {
         app.menuBars.statusItems.firstMatch.click()
         let field = app.textFields["quick-title"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.click(); field.typeText("Call the plumber")
+        field.typeText("Call the plumber") // no click first: it must be ready to type
         let small = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         small.name = "quick-add"; small.lifetime = .keepAlways
         add(small)

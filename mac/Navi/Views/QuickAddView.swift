@@ -36,7 +36,12 @@ struct QuickAddView: View {
             }.buttonStyle(.plain).foregroundStyle(Color.accent)
         }
         .padding(14).frame(width: 340).background(Color.paper).foregroundStyle(Color.ink)
-        .onAppear { focused = true; added = nil }
+        .onAppear { added = nil }
+        // Asking for focus before the window can take it leaves the box looking ready while typing goes nowhere.
+        .background(WhenKey {
+            focused = false
+            DispatchQueue.main.async { focused = true }
+        })
     }
 
     /// A day picked before midnight may no longer be today or tomorrow, so it falls back to today.
@@ -48,5 +53,32 @@ struct QuickAddView: View {
     private func add() {
         model.quickAdd.draft.dueDate = day(model.quickAdd.draft.dueDate)
         Task { added = await model.saveQuickAdd(); focused = true }
+    }
+}
+
+/// Runs `action` each time the window it sits in starts taking the keyboard, and makes sure it does when shown.
+private struct WhenKey: NSViewRepresentable {
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) { view.action = action }
+
+    final class Probe: NSView {
+        var action: () -> Void = {}
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self)
+            guard let window else { return }
+            center.addObserver(self, selector: #selector(becameKey), name: NSWindow.didBecomeKeyNotification, object: window)
+            center.addObserver(self, selector: #selector(shown), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            if window.isKeyWindow { action() }
+        }
+        @objc private func becameKey() { action() }
+        @objc private func shown() {
+            guard let window, window.occlusionState.contains(.visible), !window.isKeyWindow else { return }
+            window.makeKey()
+        }
     }
 }

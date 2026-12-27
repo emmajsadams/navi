@@ -110,7 +110,7 @@ private struct TaskRow: View {
                     }
                     details(today)
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-            }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier("task-\(task.id)")
+            }.buttonStyle(.plain).accessibilityLabel(([task.title] + (late ? ["Overdue"] : []) + parts(today).map(\.text)).joined(separator: ", ")).accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier("task-\(task.id)")
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
         .background(selected ? Color.selected : .clear)
@@ -227,7 +227,7 @@ struct TaskForm: View {
             PanelBox {
                 TextField("What needs doing?", text: $edit.draft.title, axis: .vertical).textFieldStyle(.plain).font(.title3.weight(.medium)).focused($titleFocused).padding(12).accessibilityIdentifier("title")
                 Hairline()
-                TextEditor(text: $edit.draft.description).font(.body).scrollContentBackground(.hidden).frame(minHeight: 72, maxHeight: 220).fixedSize(horizontal: false, vertical: true)
+                TextEditor(text: $edit.draft.description).font(.body).scrollContentBackground(.hidden).scrollIndicators(.never).frame(minHeight: 72, maxHeight: 220).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 7).padding(.vertical, 10).accessibilityLabel("Details")
                     .overlay(alignment: .topLeading) { if edit.draft.description.isEmpty { Text("Details").foregroundStyle(Color.inkQuiet).padding(12).allowsHitTesting(false).accessibilityHidden(true) } }
             }
