@@ -90,4 +90,4 @@ async function main() {
     console.log("Restored, and every row and file matches.");
   } else throw new Error(USAGE);
 }
-main().catch((error: Error & { stderr?: string }) => { console.error(error.stderr?.trim() || error.message); process.exitCode = 1; });
+main().catch((error: Error & { stderr?: string | Buffer }) => { console.error(String(error.stderr ?? "").trim() || error.message); process.exitCode = 1; });

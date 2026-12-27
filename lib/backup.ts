@@ -17,7 +17,7 @@ const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex
 export function readBackup(path: string): Backup {
   const dir = statSync(path).isFile() ? mkdtempSync(join(tmpdir(), "navi-backup-")) : path;
   try {
-    if (dir !== path) { if (process.platform === "darwin") execFileSync("/usr/bin/ditto", ["-x", "-k", path, dir]); else execFileSync("unzip", ["-qq", path, "-d", dir]); }
+    if (dir !== path) execFileSync("unzip", ["-qq", path, "-d", dir], { stdio: "pipe" }); // not ditto, which cannot read the zips Convex makes
     const tables = new Map<string, Map<string, string>>(), contents = new Map<string, string>(), expected = new Map<string, string>();
     for (const name of readdirSync(dir)) {
       if (name.startsWith("_") || name === "tokenUse" || !existsSync(join(dir, name, "documents.jsonl"))) continue;
