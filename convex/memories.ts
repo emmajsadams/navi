@@ -133,7 +133,9 @@ export const setForgotten = mutation({ args: { id: v.string(), forgotten: v.bool
   }
   await ctx.db.patch(memory._id, { forgottenAt: args.forgotten ? Date.now() : undefined, updatedAt: Date.now(), version: memory.version + 1 });
   await note(ctx, owner, args.actor, args.forgotten ? (memory.kept ? "forgotten" : "refused") : "restored", memory._id);
-  return view((await ctx.db.get(memory._id))!);
+  // What keeping it would hide, so an app can say so even before it loads the lists again.
+  const old = !memory.kept && memory.replaces ? await ctx.db.get(memory.replaces) : null;
+  return { ...view((await ctx.db.get(memory._id))!), replaces: old && old.owner === owner && old.kept && old.forgottenAt === undefined ? { id: old._id, text: old.text } : null };
 }});
 
 /** What an AI client may do when the user asks it to forget something. The owner can still restore it. */

@@ -90,17 +90,18 @@ struct Memories: Codable, Equatable, Sendable {
         let before = (waiting + kept + forgotten).first { $0.id == new.id }
         let place = kept.firstIndex { $0.id == new.id }
         waiting.removeAll { $0.id == new.id }; forgotten.removeAll { $0.id == new.id }
-        new.wasKept = nil; new.replaces = nil
+        new.wasKept = nil
         if change == "forgetMemory", arguments["forgotten"] == .bool(true) {
             if let place { kept.remove(at: place) }
             new.wasKept = place != nil
             forgotten.insert(new, at: 0)
         } else if change == "forgetMemory", before?.wasKept == false {
-            waiting.append(new)
+            waiting.append(new) // the answer says what keeping it would replace
         } else if let place {
             kept[place] = new
         } else {
-            if let old = before?.replaces, let at = kept.firstIndex(where: { $0.id == old.id }) {
+            // Typing a fact that was also suggested hides nothing.
+            if change != "addMemory", let old = before?.replaces, let at = kept.firstIndex(where: { $0.id == old.id }) {
                 var gone = kept.remove(at: at)
                 gone.wasKept = true
                 forgotten.insert(gone, at: 0)

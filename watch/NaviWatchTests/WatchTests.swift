@@ -93,6 +93,16 @@ final class WatchTests: XCTestCase {
         await store.refresh(); XCTAssertEqual(store.memories, shown)
         store.receive(pushed(nil, connected: false)); XCTAssertEqual(store.memories, []); XCTAssertEqual(store.memoriesWaiting, 0)
     }
+    @MainActor func testASavedAnswerShowsEvenIfThePhoneCannotLoadTheList() async throws {
+        let store = WatchStore(phone: ForgetfulPhone())
+        await store.refresh()
+        let first = store.memories[0], second = store.memories[1]
+        try await store.keep(first)
+        XCTAssertEqual(store.memories, [second])
+        XCTAssertEqual(store.memoriesWaiting, 1)
+        try await store.discard(second)
+        XCTAssertEqual(store.memoriesWaiting, 0)
+    }
     func testAPhoneAppWithoutMemoryStillWorks() throws {
         var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(snapshot([task("a", "2026-03-10")]))) as! [String: Any]
         old["memories"] = nil; old["memoriesWaiting"] = nil
@@ -253,5 +263,15 @@ private struct SlowFailure: Phone {
         guard case .create = request else { return try await phone.ask(request) }
         try await Task.sleep(for: .milliseconds(200))
         throw PhoneProblem.away
+    }
+}
+
+/// Makes changes, but then can't load the memories, as when iOS had closed the iPhone app and the connection drops.
+private struct ForgetfulPhone: Phone {
+    private let demo = DemoPhone()
+    func ask(_ request: WatchRequest) async throws -> WatchReply {
+        var reply = try await demo.ask(request)
+        if request != .refresh { reply.snapshot.memories = nil; reply.snapshot.memoriesWaiting = nil; reply.snapshot.memoriesProblem = "Can't reach Navi." }
+        return reply
     }
 }

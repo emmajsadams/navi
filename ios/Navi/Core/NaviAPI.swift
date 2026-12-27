@@ -120,6 +120,7 @@ final class LiveAPI: NSObject, NaviAPI, URLSessionTaskDelegate {
         let path = connection.url.host()?.hasSuffix(".convex.site") == true ? "/app" : "/api/app"
         let (data, status) = try await send(AppRequest(fn: name, args: arguments), to: URL(string: path, relativeTo: connection.url)!.absoluteURL)
         guard let answer = try? JSONDecoder().decode(AppResponse.self, from: data) else { throw status == 404 ? NaviError.noMemory : .unexpected("status \(status)") }
+        if answer.error == "Unknown function" { throw NaviError.noMemory } // a database from before memory
         if let error = answer.error { throw Self.failure(error) }
         guard status == 200, let value = answer.value else { throw NaviError.unexpected("status \(status)") }
         return try JSONEncoder().encode(value)

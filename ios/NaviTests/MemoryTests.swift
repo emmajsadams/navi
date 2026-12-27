@@ -33,7 +33,7 @@ final class MemoryTests: XCTestCase {
     }
 
     func testMemoryErrorsAreReported() async {
-        for (status, body, expected) in [(401, #"{"error":"no"}"#, NaviError.unauthorized), (502, "", .unreachable), (409, #"{"error":"Conflict: read it again"}"#, .conflict), (400, #"{"error":"Too long"}"#, .rejected("Too long")), (404, "<html>", .noMemory)] {
+        for (status, body, expected) in [(401, #"{"error":"no"}"#, NaviError.unauthorized), (502, "", .unreachable), (409, #"{"error":"Conflict: read it again"}"#, .conflict), (400, #"{"error":"Too long"}"#, .rejected("Too long")), (404, "<html>", .noMemory), (400, #"{"error":"Unknown function"}"#, .noMemory)] {
             do { _ = try await api("https://navi.test/mcp") { _, _ in (status, body) }.memories(); XCTFail("should fail") }
             catch { XCTAssertEqual(error as? NaviError, expected) }
         }
@@ -99,6 +99,28 @@ final class MemoryTests: XCTestCase {
         XCTAssertFalse(store.memories!.forgotten.contains { $0.id == second.id })
         try await store.addMemory("Lives in Leeds", mayChange: true)
         XCTAssertEqual(store.memories!.kept.last?.text, "Lives in Leeds")
+    }
+
+    @MainActor func testTypingASuggestedFactHidesNothing() async throws {
+        let api = SlowMemories(), store = Store(api: api)
+        await store.loadMemories()
+        let suggestion = store.memories!.waiting[0], old = try XCTUnwrap(suggestion.replaces)
+        await api.failLists()
+        try await store.addMemory(suggestion.text, mayChange: false)
+        XCTAssertTrue(store.memories!.kept.contains { $0.id == suggestion.id })
+        XCTAssertTrue(store.memories!.kept.contains { $0.id == old.id }, "every AI still reads it")
+        XCTAssertFalse(store.memories!.waiting.contains { $0.id == suggestion.id })
+    }
+
+    @MainActor func testARestoredSuggestionStillSaysWhatItReplaces() async throws {
+        let api = SlowMemories(), store = Store(api: api)
+        await store.loadMemories()
+        let suggestion = store.memories!.waiting[0]
+        XCTAssertNotNil(suggestion.replaces)
+        await api.failLists()
+        try await store.forget(suggestion)
+        try await store.restore(store.memories!.forgotten.first { $0.id == suggestion.id }!)
+        XCTAssertEqual(store.memories!.waiting.first { $0.id == suggestion.id }?.replaces, suggestion.replaces)
     }
 
     @MainActor func testACancelledLoadDoesNotDiscardAnEarlierAnswer() async throws {

@@ -112,8 +112,15 @@ final class WatchStore {
         catch let problem as PhoneProblem where problem.isUnsure || problem == .away { offerUndo(offer); throw problem }
     }
 
-    func keep(_ memory: WatchMemory) async throws { try await ask(.keepMemory(id: memory.id, version: memory.version)) }
-    func discard(_ memory: WatchMemory) async throws { try await ask(.discardMemory(id: memory.id, version: memory.version)) }
+    func keep(_ memory: WatchMemory) async throws { try await ask(.keepMemory(id: memory.id, version: memory.version)); answered(memory) }
+    func discard(_ memory: WatchMemory) async throws { try await ask(.discardMemory(id: memory.id, version: memory.version)); answered(memory) }
+    /// The phone may not have been able to load the list again, and then the old one is still here.
+    private func answered(_ memory: WatchMemory) {
+        guard var now = snapshot, let at = now.memories?.firstIndex(where: { $0.id == memory.id }) else { return }
+        now.memories?.remove(at: at)
+        now.memoriesWaiting = max(0, (now.memoriesWaiting ?? 1) - 1)
+        snapshot = now
+    }
 
     /// Runs a change and reports a failure instead of hiding it.
     func attempt(_ change: () async throws -> Void) async {

@@ -237,3 +237,11 @@ test("a discarded suggestion that is restored replaces what took the old fact's 
   await me.mutation(api.memories.keep, { id: bath.id });
   expect(texts((await all()).kept)).toEqual(["Lives in Bath"]);
 });
+test("restoring a suggestion says what keeping it would replace", async () => {
+  const me = owner(), ai = await connect(), york = await me.mutation(api.memories.add, { text: "Lives in York" });
+  const { id } = await ai.ok("remember", { fact: "Lives in Leeds", replaces: york.id });
+  await me.mutation(api.memories.setForgotten, { id, forgotten: true });
+  expect(await me.mutation(api.memories.setForgotten, { id, forgotten: false })).toMatchObject({ replaces: { id: york.id, text: "Lives in York" } });
+  await me.mutation(api.memories.setForgotten, { id: york.id, forgotten: true });
+  expect(await me.mutation(api.memories.setForgotten, { id: york.id, forgotten: false })).toMatchObject({ replaces: null });
+});

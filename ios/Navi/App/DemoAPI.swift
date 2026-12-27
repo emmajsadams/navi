@@ -84,8 +84,14 @@ actor DemoAPI: NaviAPI {
         let text: String? = if case .string(let s)? = arguments["text"] { Memory.oneLine(s) } else { nil }
         if let t = text, t.isEmpty || t.utf16.count > 300 { throw NaviError.rejected("Memory must be 1 to 300 characters") }
         if name == "addMemory" {
-            made += 1
             let now = Self.stamp(Date())
+            if let i = memories.waiting.firstIndex(where: { $0.text == text }) {
+                var kept = memories.waiting.remove(at: i)
+                kept.replaces = nil; kept.version += 1; kept.confirmedAt = now
+                memories.kept.append(kept)
+                return try JSONEncoder().encode(kept)
+            }
+            made += 1
             let new = Memory(id: "new-memory\(made)", text: text ?? "", from: "you", mayChange: arguments["mayChange"] == .bool(true), createdAt: now, confirmedAt: now)
             memories.kept.append(new)
             return try JSONEncoder().encode(new)
