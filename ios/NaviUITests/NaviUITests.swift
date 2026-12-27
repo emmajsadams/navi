@@ -59,6 +59,44 @@ final class NaviUITests: XCTestCase {
         shot("7-settings")
     }
 
+    /// The system's own greys are too pale on Navi's background, so this measures what is really drawn.
+    @MainActor func testSmallTextIsEasyToReadInLightAndDark() throws {
+        continueAfterFailure = true // report every pale text at once
+        let before = XCUIDevice.shared.appearance
+        defer { XCUIDevice.shared.appearance = before }
+        for (mode, name) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
+            XCUIDevice.shared.appearance = mode
+            start("-demo")
+            XCTAssertTrue(app.staticTexts["Due today"].waitForExistence(timeout: 20))
+            try readable("Due today", name)
+            tab("Tasks").tap()
+            XCTAssertTrue(app.staticTexts["Projects"].waitForExistence(timeout: 5))
+            try readable("Projects", name)
+            try readable("6", name) // how many tasks there are
+            tab("Settings").tap()
+            XCTAssertTrue(app.staticTexts["Connection"].waitForExistence(timeout: 5))
+            try readable("Connection", name)
+            try readable("A reminder made on another device", name)
+            shot("10-settings-\(name)")
+        }
+    }
+    @MainActor private func readable(_ words: String, _ mode: String) throws {
+        let text = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+        XCTAssertTrue(text.exists, words)
+        let image = try XCTUnwrap(text.screenshot().image.cgImage)
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try XCTUnwrap(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let light = stride(from: 0, to: pixels.count, by: 4).map { i in
+            zip([0.2126, 0.7152, 0.0722], pixels[i..<i + 3]).reduce(0.0) { sum, part in
+                let c = Double(part.1) / 255
+                return sum + part.0 * (c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4))
+            }
+        }
+        let contrast = ((light.max() ?? 0) + 0.05) / ((light.min() ?? 0) + 0.05)
+        XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(words), \(mode)")
+    }
+
     @MainActor func testAFailedSaveSaysSoAndKeepsTheText() {
         start("-demo", "-offline")
         XCTAssertTrue(app.buttons["Add task"].waitForExistence(timeout: 20))

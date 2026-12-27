@@ -11,17 +11,17 @@ struct TodayView: View {
         let upcoming = store.tasks.filter { ($0.dueDate ?? "") > today && $0.dueDate! <= week }.sorted(by: NaviTask.dueFirst)
         TaskScreen(title: "Today", draft: TaskDraft(dueDate: today)) {
             SyncProblemRow()
-            Section("Due today") {
-                if due.isEmpty { Text("Nothing due today").foregroundStyle(.secondary) }
+            Section {
+                if due.isEmpty { Text("Nothing due today").foregroundStyle(Color(.secondaryText)).panelRow() }
                 ForEach(due) { TaskRow(task: $0, showsDue: false) }
-            }
+            } header: { Text("Due today").quiet }
             if !overdue.isEmpty {
-                Section("Overdue (\(overdue.count))") {
+                Section {
                     ForEach(showAllOverdue ? overdue : Array(overdue.prefix(5))) { TaskRow(task: $0) }
-                    if overdue.count > 5 { Button(showAllOverdue ? "Show fewer" : "Show all \(overdue.count)") { withAnimation { showAllOverdue.toggle() } } }
-                }
+                    if overdue.count > 5 { Button(showAllOverdue ? "Show fewer" : "Show all \(overdue.count)") { withAnimation { showAllOverdue.toggle() } }.panelRow() }
+                } header: { Text("Overdue (\(overdue.count))").quiet }
             }
-            if !upcoming.isEmpty { Section("Next 7 days") { ForEach(upcoming) { TaskRow(task: $0) } } }
+            if !upcoming.isEmpty { Section { ForEach(upcoming) { TaskRow(task: $0) } } header: { Text("Next 7 days").quiet } }
         }
     }
 }
@@ -56,13 +56,14 @@ struct BrowseView: View {
                 SyncProblemRow()
                 if words.isEmpty {
                     Section { ForEach([TaskFilter.all, .reminder, .undated], id: \.self, content: link) }
-                    Section("Projects") {
+                    Section {
                         ForEach(store.projects, id: \.name) { link(.project($0.name)) }
                         if store.tasks.contains(where: TaskFilter.noProject.includes) { link(.noProject) }
-                    }
+                    } header: { Text("Projects").quiet }
                 } else if found.isEmpty { ContentUnavailableView.search(text: search) }
                 else { ForEach(found.sorted(by: NaviTask.dueFirst)) { TaskRow(task: $0) } }
             }
+            .panels()
             // Side by side, the list on the right already has these.
             .modifier(TaskChrome(title: "Tasks", add: width == .regular ? nil : { adding = NewTask(draft: TaskDraft()) }))
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: width == .regular ? .always : .automatic), prompt: "Search open tasks")
@@ -71,16 +72,18 @@ struct BrowseView: View {
             let tasks = store.tasks.filter(filter.includes).sorted(by: NaviTask.dueFirst)
             List {
                 SyncProblemRow()
-                if tasks.isEmpty { Text("No open tasks").foregroundStyle(.secondary) }
+                if tasks.isEmpty { Text("No open tasks").foregroundStyle(Color(.secondaryText)).panelRow() }
                 ForEach(tasks) { TaskRow(task: $0) }
             }
+            .panels()
             .modifier(TaskChrome(title: filter.title) { adding = NewTask(draft: filter.draft) })
         }
         .sheet(item: $adding) { TaskEditor(draft: $0.draft) } // above both columns, which are rebuilt when the phone folds
     }
 
     private func link(_ filter: TaskFilter) -> some View {
-        NavigationLink(value: filter) { Label(filter.title, systemImage: filter.icon).badge(store.tasks.filter(filter.includes).count) }
+        NavigationLink(value: filter) { Label(filter.title, systemImage: filter.icon).badge(Text("\(store.tasks.filter(filter.includes).count)").foregroundStyle(Color(.secondaryText))) }
+            .panelRow(selected: width == .regular && filter == (chosen ?? .all))
     }
 }
 
@@ -91,7 +94,7 @@ private struct TaskScreen<Rows: View>: View {
     @ViewBuilder let rows: Rows
     @State private var adding: NewTask?
     var body: some View {
-        NavigationStack { List { rows }.modifier(TaskChrome(title: title) { adding = NewTask(draft: draft) }) }
+        NavigationStack { List { rows }.panels().modifier(TaskChrome(title: title) { adding = NewTask(draft: draft) }) }
             .sheet(item: $adding) { TaskEditor(draft: $0.draft) }
     }
 }
@@ -137,7 +140,7 @@ struct TaskRow: View {
         let today = Day.string(Date())
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Button { run { try await store.complete(task) } } label: {
-                Image(systemName: working ? "circle.dotted" : "circle").font(.title3).foregroundStyle(Self.color(task.priority))
+                Image(systemName: working ? "circle.dotted" : "circle").font(.title3).foregroundStyle(Color(isLate(today) ? .overdue : .secondaryText))
                     .frame(minWidth: 28, minHeight: 32).contentShape(.rect)
             }
             .buttonStyle(.plain).disabled(working).accessibilityLabel("Complete \(task.title)")
@@ -148,7 +151,8 @@ struct TaskRow: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }.buttonStyle(.plain).accessibilityHint("Opens the task")
         }
-        .swipeActions(edge: .leading) { Button("Tomorrow", systemImage: "sunrise") { run { try await store.reschedule(task, to: Day.add(1, to: today)) } }.tint(.orange) }
+        .panelRow()
+        .swipeActions(edge: .leading) { Button("Tomorrow", systemImage: "sunrise") { run { try await store.reschedule(task, to: Day.add(1, to: today)) } }.tint(.accentColor) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("Trash", systemImage: "trash", role: .destructive) { run { try await store.trash(task) } } }
     }
 
@@ -160,7 +164,9 @@ struct TaskRow: View {
 
     private func details(_ today: String) -> [FlowText.Part] {
         var parts: [FlowText.Part] = []
-        if showsDue, let due = task.dueDate { parts.append(.init(icon: "calendar", text: Day.label(due, today: today), color: due < today ? .red : .secondary)) }
+        // In words: the one strong colour is kept for overdue.
+        if let name = [1: "Urgent", 2: "High", 3: "Medium"][task.priority] { parts.append(.init(icon: "flag", text: name)) }
+        if showsDue, let due = task.dueDate { parts.append(.init(icon: "calendar", text: Day.label(due, today: today), color: Color(due < today ? .overdue : .secondaryText))) }
         if let remind = task.remindAt { parts.append(.init(icon: "bell", text: Day.reminderLabel(remind, dueDate: task.dueDate, today: today))) }
         if let repeats = task.recurrence { parts.append(.init(icon: "repeat", text: repeats.label)) }
         if let parent = task.parentId.flatMap({ id in store.tasks.first { $0.id == id } }) { parts.append(.init(icon: "arrow.turn.down.right", text: parent.title)) }
@@ -168,12 +174,12 @@ struct TaskRow: View {
         return parts
     }
 
-    static func color(_ priority: Int) -> Color { [1: .red, 2: .orange, 3: .blue][priority] ?? .secondary }
+    private func isLate(_ today: String) -> Bool { task.dueDate.map { $0 < today } ?? false }
 }
 
 /// Icon and text pairs joined into one Text, so they wrap at any text size.
 private struct FlowText: View {
-    struct Part { var icon: String; var text: String; var color: Color = .secondary }
+    struct Part { var icon: String; var text: String; var color = Color(.secondaryText) }
     let parts: [Part]
     var body: some View {
         if !parts.isEmpty {

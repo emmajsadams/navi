@@ -22,41 +22,44 @@ struct TaskEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("What needs doing?", text: $draft.title, axis: .vertical).font(.headline).focused($titleFocused).accessibilityIdentifier("title")
-                    TextField("Details", text: $draft.description, axis: .vertical).lineLimit(2...12)
-                }
-                Section {
-                    Toggle("Due date", systemImage: "calendar", isOn: Binding { draft.dueDate != nil } set: { draft.setDue($0 ? Day.string(Date()) : nil) })
-                    if draft.dueDate != nil {
-                        DatePicker("Due", selection: date($draft.dueDate) { draft.setDue(Day.string($0)) }, displayedComponents: .date)
-                        Picker("Repeats", systemImage: "repeat", selection: $draft.recurrence) {
-                            Text("Never").tag(Recurrence?.none)
-                            ForEach(Self.repeats + (original.recurrence.map { Self.repeats.contains($0) ? [] : [$0] } ?? []), id: \.self) { Text($0.label).tag(Recurrence?.some($0)) }
+                Group {
+                    Section {
+                        TextField("What needs doing?", text: $draft.title, prompt: Text("What needs doing?").quiet, axis: .vertical).font(.headline).focused($titleFocused).accessibilityIdentifier("title")
+                        TextField("Details", text: $draft.description, prompt: Text("Details").quiet, axis: .vertical).lineLimit(2...12)
+                    }
+                    Section {
+                        Toggle("Due date", systemImage: "calendar", isOn: Binding { draft.dueDate != nil } set: { draft.setDue($0 ? Day.string(Date()) : nil) })
+                        if draft.dueDate != nil {
+                            DatePicker("Due", selection: date($draft.dueDate) { draft.setDue(Day.string($0)) }, displayedComponents: .date)
+                            Picker("Repeats", systemImage: "repeat", selection: $draft.recurrence) {
+                                Text("Never").tag(Recurrence?.none)
+                                ForEach(Self.repeats + (original.recurrence.map { Self.repeats.contains($0) ? [] : [$0] } ?? []), id: \.self) { Text($0.label).tag(Recurrence?.some($0)) }
+                            }
                         }
                     }
-                }
-                Section {
-                    Toggle("Remind me", systemImage: "bell", isOn: Binding { draft.remindAt != nil } set: { draft.remindAt = $0 ? suggestedReminder : nil })
-                    if draft.remindAt != nil { DatePicker("When", selection: date($draft.remindAt) { draft.remindAt = Day.stamp($0) }) }
-                } footer: {
-                    if let remind = draft.remindAt, remind <= Day.stamp(Date()) { Text("This time has already passed.").foregroundStyle(.orange) }
-                }
-                Section {
-                    Picker("Priority", systemImage: "flag", selection: $draft.priority) {
-                        Text("Urgent").tag(1); Text("High").tag(2); Text("Medium").tag(3); Text("None").tag(4)
+                    Section {
+                        Toggle("Remind me", systemImage: "bell", isOn: Binding { draft.remindAt != nil } set: { draft.remindAt = $0 ? suggestedReminder : nil })
+                        if draft.remindAt != nil { DatePicker("When", selection: date($draft.remindAt) { draft.remindAt = Day.stamp($0) }) }
+                    } footer: {
+                        if let remind = draft.remindAt, remind <= Day.stamp(Date()) { Text("This time has already passed.").foregroundStyle(Color(.overdue)) }
                     }
-                    HStack {
-                        Label("Project", systemImage: "folder")
-                        TextField("None", text: $draft.project).multilineTextAlignment(.trailing)
-                        Menu("Choose project", systemImage: "chevron.up.chevron.down") {
-                            Button("None") { draft.project = "" }
-                            ForEach(store.projects, id: \.name) { p in Button(p.name) { draft.project = p.name } }
-                        }.labelStyle(.iconOnly)
+                    Section {
+                        Picker("Priority", systemImage: "flag", selection: $draft.priority) {
+                            Text("Urgent").tag(1); Text("High").tag(2); Text("Medium").tag(3); Text("None").tag(4)
+                        }
+                        HStack {
+                            Label("Project", systemImage: "folder")
+                            TextField("None", text: $draft.project, prompt: Text("None").quiet).multilineTextAlignment(.trailing)
+                            Menu("Choose project", systemImage: "chevron.up.chevron.down") {
+                                Button("None") { draft.project = "" }
+                                ForEach(store.projects, id: \.name) { p in Button(p.name) { draft.project = p.name } }
+                            }.labelStyle(.iconOnly)
+                        }
                     }
-                }
-                if let labels = task?.labels, !labels.isEmpty { Section("Labels") { Text(labels.joined(separator: ", ")) } }
+                    if let labels = task?.labels, !labels.isEmpty { Section { Text(labels.joined(separator: ", ")) } header: { Text("Labels").quiet } }
+                }.panelRow()
             }
+            .panels()
             .navigationTitle(task == nil ? "New task" : "Edit task").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if draft == original { dismiss() } else { confirmDiscard = true } } }

@@ -85,6 +85,37 @@ struct Columns<ID: Hashable, Sidebar: View, Detail: View>: View {
     }
 }
 
+/// Panels on the app's own background, from docs/design.md. Goes on a List or Form.
+struct Panels: ViewModifier {
+    func body(content: Content) -> some View { content.scrollContentBackground(.hidden).background(Color(.background)) }
+}
+/// For headings, footers, values and prompts, where the system's own grey is too pale on Navi's background.
+extension Text {
+    var quiet: Text { foregroundStyle(Color(.secondaryText)) }
+}
+extension View {
+    func panels() -> some View { modifier(Panels()) }
+    /// A row's own background replaces the system's highlight, so what is open beside the list has to be marked here.
+    func panelRow(selected: Bool = false) -> some View { listRowBackground(Color(selected ? .selected : .panel)) }
+}
+
+/// The wires from the app icon, without its sky.
+struct Mark: View {
+    var body: some View {
+        Canvas { context, size in
+            context.scaleBy(x: size.width / 100, y: size.width / 100)
+            context.translateBy(x: 0, y: -12)
+            for (from, bend, to) in [(28.0, 47.0, 21.0), (46, 66, 39), (64, 86, 58)] {
+                var wire = Path()
+                wire.move(to: CGPoint(x: 4, y: from))
+                wire.addQuadCurve(to: CGPoint(x: 96, y: to), control: CGPoint(x: 50, y: bend))
+                context.stroke(wire, with: .color(Color(.wire)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            }
+            context.fill(Path(ellipseIn: CGRect(x: 57, y: 44.2, width: 18, height: 18)), with: .color(.accentColor))
+        }.frame(width: 64, height: 49).accessibilityHidden(true)
+    }
+}
+
 /// Says plainly when the list may be out of date.
 struct SyncProblemRow: View {
     @Environment(Store.self) private var store
@@ -93,9 +124,10 @@ struct SyncProblemRow: View {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(problem)
-                    if let at = store.lastSync { Text("Showing tasks from \(at.formatted(.relative(presentation: .named))).").foregroundStyle(.secondary) }
+                    if let at = store.lastSync { Text("Showing tasks from \(at.formatted(.relative(presentation: .named))).").foregroundStyle(Color(.secondaryText)) }
                 }.font(.footnote)
-            } icon: { Image(systemName: "wifi.exclamationmark").foregroundStyle(.orange) }
+            } icon: { Image(systemName: "wifi.exclamationmark").foregroundStyle(Color(.overdue)) }
+            .panelRow()
         }
     }
 }

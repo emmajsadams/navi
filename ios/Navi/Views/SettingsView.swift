@@ -12,27 +12,30 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                SyncProblemRow()
-                Section {
-                    if access == .denied {
-                        Label("Notifications are off, so reminders won't appear.", systemImage: "bell.slash").foregroundStyle(.orange)
-                        Button("Turn on in iPhone Settings") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
-                    } else if access == .notDetermined {
-                        Button("Allow notifications") { Task { await Notifications.shared.requestAccess(); await store.syncReminders(); await check() } }
-                    } else {
-                        LabeledContent("Tasks with a reminder ahead", value: "\(store.reminderCount)")
-                        Button(testSent ? "Sent. It arrives in 5 seconds" : "Send a test notification") { Task { testSent = await store.attempt { try await Notifications.shared.sendTest() } } }.disabled(testSent)
+                Group {
+                    SyncProblemRow()
+                    Section {
+                        if access == .denied {
+                            Label("Notifications are off, so reminders won't appear.", systemImage: "bell.slash").foregroundStyle(Color(.overdue))
+                            Button("Turn on in iPhone Settings") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
+                        } else if access == .notDetermined {
+                            Button("Allow notifications") { Task { await Notifications.shared.requestAccess(); await store.syncReminders(); await check() } }
+                        } else {
+                            LabeledContent("Tasks with a reminder ahead") { Text("\(store.reminderCount)").quiet }
+                            Button(testSent ? "Sent. It arrives in 5 seconds" : "Send a test notification") { Task { testSent = await store.attempt { try await Notifications.shared.sendTest() } } }.disabled(testSent)
+                        }
+                    } header: { Text("Reminders").quiet } footer: {
+                        Text("A reminder made on another device reaches this phone when Navi next syncs: when you open the app, or when iOS lets it refresh in the background. After that it goes off even without a connection.").quiet
                     }
-                } header: { Text("Reminders") } footer: {
-                    Text("A reminder made on another device reaches this phone when Navi next syncs: when you open the app, or when iOS lets it refresh in the background. After that it goes off even without a connection.")
-                }
-                Section("Connection") {
-                    LabeledContent("Server", value: store.isDemo ? "Sample data" : store.connection?.url.host() ?? "")
-                    LabeledContent("Last synced", value: store.lastSync?.formatted(.relative(presentation: .named)) ?? "Never")
-                    Button("Sync now") { Task { await store.refresh() } }
-                    Button("Disconnect this phone", role: .destructive) { confirmDisconnect = true }
-                }
+                    Section {
+                        LabeledContent("Server") { Text(store.isDemo ? "Sample data" : store.connection?.url.host() ?? "").quiet }
+                        LabeledContent("Last synced") { Text(store.lastSync?.formatted(.relative(presentation: .named)) ?? "Never").quiet }
+                        Button("Sync now") { Task { await store.refresh() } }
+                        Button("Disconnect this phone") { confirmDisconnect = true } // asks first; red is kept for overdue and problems
+                    } header: { Text("Connection").quiet }
+                }.panelRow()
             }
+            .panels()
             .navigationTitle("Settings")
             .confirmationDialog("Disconnect this phone?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
                 Button("Disconnect", role: .destructive) { store.disconnect() }
@@ -51,22 +54,25 @@ struct ConnectView: View {
 
     var body: some View {
         Form {
-            Section {
-                VStack(alignment: .leading, spacing: 14) {
-                    Image(systemName: "moon.stars.fill").font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
-                    Text("Connect to your Navi").font(.title2.bold())
-                    step(1, "Install Tailscale on this phone and turn it on.")
-                    step(2, "On the Mac that runs Navi, run:")
-                    Text("pnpm navi:token pair iphone").font(.callout.monospaced()).textSelection(.enabled).padding(.leading, 28)
-                    step(3, "Point this phone's Camera at the code it prints.")
-                }.padding(.vertical, 8)
-            }
-            Section("Or enter it by hand") {
-                TextField("https://…/mcp", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("Token (navi_…)", text: $token).textInputAutocapitalization(.never).autocorrectionDisabled()
-                if connecting { ProgressView() } else { Button("Connect", action: connect).disabled(Connection(address: address, token: token) == nil) }
-            }
+            Group {
+                Section {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Mark()
+                        Text("Connect to your Navi").font(.title2.bold())
+                        step(1, "Install Tailscale on this phone and turn it on.")
+                        step(2, "On the Mac that runs Navi, run:")
+                        Text("pnpm navi:token pair iphone").font(.callout.monospaced()).textSelection(.enabled).padding(.leading, 28)
+                        step(3, "Point this phone's Camera at the code it prints.")
+                    }.padding(.vertical, 8)
+                }
+                Section {
+                    TextField("https://…/mcp", text: $address, prompt: Text("https://…/mcp").quiet).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("Token (navi_…)", text: $token, prompt: Text("Token (navi_…)").quiet).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    if connecting { ProgressView() } else { Button("Connect", action: connect).disabled(Connection(address: address, token: token) == nil) }
+                } header: { Text("Or enter it by hand").quiet }
+            }.panelRow()
         }
+        .panels()
         .navigationTitle("Navi")
     }
     private func step(_ n: Int, _ text: String) -> some View {

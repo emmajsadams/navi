@@ -7,13 +7,16 @@ final class CoreTests: XCTestCase {
     private let utc = TimeZone(identifier: "UTC")!
 
     /// Xcode reads a colour component written as "1" as 1 of 255, which made every button invisible.
-    @MainActor func testTheAccentColorCanBeSeen() throws {
-        let color = try XCTUnwrap(UIColor(named: "AccentColor"))
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            var blue: CGFloat = 0, alpha: CGFloat = 0
-            color.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(nil, green: nil, blue: &blue, alpha: &alpha)
-            XCTAssertEqual(alpha, 1)
-            XCTAssertGreaterThan(blue, 0.8)
+    /// docs/design.md. A full component written "1" in an Xcode colour set means 1 out of 255, which once hid every button.
+    @MainActor func testColorsMatchTheDesign() throws {
+        for (name, light, dark) in [("AccentColor", 0x1d6a69, 0x8fd3c8), ("Background", 0xf2f3ef, 0x100e16), ("Panel", 0xffffff, 0x1b1823), ("Overdue", 0xa62f4a, 0xf58a9d), ("SecondaryText", 0x5f5a69, 0xa7a2b3)] {
+            let color = try XCTUnwrap(UIColor(named: name), name)
+            for (style, expected) in [(UIUserInterfaceStyle.light, light), (.dark, dark)] {
+                var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+                color.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                XCTAssertEqual([red, green, blue].reduce(0) { $0 << 8 + Int(($1 * 255).rounded()) }, expected, "\(name) \(style.rawValue)")
+                XCTAssertEqual(alpha, 1)
+            }
         }
     }
 
