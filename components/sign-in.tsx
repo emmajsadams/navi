@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import { BRAND } from "../lib/brand";
-import { moonPhase } from "../lib/view";
-import { Moon } from "./ui";
+import { Mark } from "./ui";
 
 export function SignIn() {
   const [token, setToken] = useState("");
@@ -29,7 +28,7 @@ export function SignIn() {
     } catch { setProblem(`Can’t reach ${BRAND}.`); }
     setBusy(false);
   }
-  return <main id="main" className="sign-in"><Moon phase={moonPhase()} size={72} />
+  return <main id="main" className="sign-in"><Mark size={72} />
     <h1>{BRAND}</h1>
     <form onSubmit={signIn}>
       {fromLink ? <p>This link signs this browser in. Continue if it’s your device.</p> : <>

@@ -100,6 +100,7 @@ test("notes save themselves, and a clash asks instead of overwriting", async ({ 
   });
   await page.getByLabel("Note text").fill("Mine");
   await expect(page.getByText("also changed somewhere else")).toBeVisible();
+  await expect(page.locator(".primary:visible")).toHaveCount(test.info().project.name === "mobile" ? 0 : 1); // one main button per screen
   expect((await device.call<Note>("note", { id })).body).toBe("Theirs");
   await page.getByRole("button", { name: "Replace it with mine" }).click();
   await expect(page.locator(".save-state")).toHaveText("Saved");
@@ -468,7 +469,65 @@ test("the bundled fonts load", async ({ page }) => {
   for (const weight of [400, 500, 700]) expect(await load("--font-text", weight)).toEqual(["Zen Kaku Gothic New loaded", "Zen Kaku Gothic New loaded"]);
   expect(await load("--font-code", 400)).toEqual(["M PLUS 1 Code Variable loaded", "M PLUS 1 Code Variable loaded"]);
 });
-test("looks right with a full day", async ({ page, device }) => {
+test("follows docs/design.md: its colours, a plain Today heading, and red only for overdue", async ({ page, device }) => {
+  const day = today();
+  await device.call("createTasks", { tasks: [{ title: "Send the invoice", dueDate: day, priority: 1 }, { title: "Return library books", dueDate: addDays(day, -3) }] });
+  const colours = { light: { back: "rgb(242, 243, 239)", panel: "rgb(255, 255, 255)", accent: "rgb(29, 106, 105)", late: "rgb(166, 47, 74)" }, dark: { back: "rgb(16, 14, 22)", panel: "rgb(27, 24, 35)", accent: "rgb(143, 211, 200)", late: "rgb(245, 138, 157)" } };
+  for (const mode of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+    await expect(page.locator(".moon, .numeral, .kanji")).toHaveCount(0);
+    const { back, panel, accent, late } = colours[mode], overdue = page.getByRole("button", { name: "Complete Return library books" });
+    await expect(page.locator("body")).toHaveCSS("background-color", back);
+    await expect(page.locator(".group ul").first()).toHaveCSS("background-color", panel);
+    await expect(page.locator(".quick > svg")).toHaveCSS("color", accent);
+    await expect(overdue).toHaveCSS("color", late);
+    // Urgent says so in words, because red already means overdue.
+    await expect(page.getByRole("button", { name: "Complete Send the invoice" })).not.toHaveCSS("color", late);
+    await expect(page.locator(".task", { hasText: "Send the invoice" })).toContainText("Urgent");
+    expect(await page.locator('meta[name="theme-color"]').evaluateAll((all, dark) => all.find((m) => m.getAttribute("media")?.includes(dark))?.getAttribute("content"), mode)).toBe({ light: "#f2f3ef", dark: "#100e16" }[mode]);
+  }
+});
+test("follows docs/design.md: accent, selected and overdue colours keep to their one use", async ({ page, device }) => {
+  const day = today(), late = "rgb(166, 47, 74)", accent = "rgb(29, 106, 105)", selected = "rgb(223, 236, 234)";
+  await page.emulateMedia({ colorScheme: "light" });
+  await device.call("createTasks", { tasks: [{ title: "Water the ferns", dueDate: day }] });
+  await device.call("createEvents", { timeZone: "America/Los_Angeles", events: [{ title: "Design review", start: `${day}T13:00`, end: `${day}T14:30` }, { title: "Coast trip", start: day, end: day }] });
+  await page.goto("/calendar");
+  await expect(page.locator(".agenda time", { hasText: /pm/i })).not.toHaveCSS("color", accent);
+  await expect(page.locator(".chip.all").first()).not.toHaveCSS("background-color", selected);
+  await page.getByRole("button", { name: "Week", exact: true }).click();
+  await expect(page.locator(".block")).not.toHaveCSS("background-color", selected);
+  await expect(page.locator(".now")).not.toHaveCSS("background-color", late);
+  await page.goto("/tasks");
+  await page.locator(".task-main").click();
+  await expect(page.getByRole("button", { name: "Trash", exact: true })).not.toHaveCSS("color", late);
+});
+test("keyboard focus is not cut off by a list's rounded corners", async ({ page, device }) => {
+  await device.call("createTasks", { tasks: [{ title: "Water the ferns", dueDate: today() }] });
+  await device.call("createEvents", { timeZone: "America/Los_Angeles", events: [{ title: "Design review", start: `${today()}T13:00`, end: `${today()}T14:30` }] });
+  await page.goto("/");
+  await expect(page.locator(".agenda li a")).toBeVisible();
+  await page.getByRole("button", { name: "Complete Water the ferns" }).focus();
+  for (const row of [page.locator(".task-main"), page.locator(".agenda li a")]) {
+    await page.keyboard.press("Tab");
+    await expect(row).toBeFocused();
+    expect(await row.evaluate((el) => {
+      const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(el), reach = parseFloat(outlineWidth) + parseFloat(outlineOffset);
+      const ring = el.getBoundingClientRect(), list = el.closest("ul")!.getBoundingClientRect();
+      return outlineStyle !== "none" && ring.left - reach >= list.left && ring.right + reach <= list.right && ring.top - reach >= list.top && ring.bottom + reach <= list.bottom;
+    })).toBe(true);
+  }
+});
+test("the chosen option in a switch uses the selected colour", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  for (const path of ["/settings", "/calendar"]) {
+    await page.goto(path);
+    await expect(page.locator('.segmented [aria-pressed="true"]')).toHaveCSS("background-color", "rgb(223, 236, 234)");
+  }
+});
+for (const theme of ["light", "dark"] as const) test(`looks right with a full day, ${theme}`, async ({ page, device }) => {
   const day = today(), on = (n: number) => addDays(day, n);
   await device.call("createTasks", { tasks: [
     { title: "Send the invoice", dueDate: day, priority: 1, project: "Studio" }, { title: "Water the ferns", dueDate: day, remindAt: `${day}T18:00`, recurrence: { every: 1, unit: "week" }, project: "Home" },
@@ -483,18 +542,21 @@ test("looks right with a full day", async ({ page, device }) => {
   const { id } = await device.call<{ id: string }>("createNote", { title: "Paint colors", folder: "Home", tags: ["paint", "someday"], body: "Sage for the kitchen, chalk white for the hall." });
   await device.call("createNote", { title: "House", folder: "Home", body: `[Paint colors](/notes?id=${id})` });
   const shot = async (name: string) => { await fits(page); await page.screenshot({ path: `test-results/look/${test.info().project.name}-${name}.png` }); };
-  for (const theme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/"); await expect(page.locator(".agenda").getByText("Design review")).toBeVisible(); await shot(`${theme}-today`);
-    await page.goto("/tasks"); await expect(page.getByText("Learn three constellations")).toBeVisible(); await shot(`${theme}-tasks`);
-    await page.goto("/calendar"); await expect(page.locator(".agenda").getByText("Design review")).toBeVisible(); await shot(`${theme}-month`);
-    await page.getByRole("button", { name: "Week", exact: true }).click(); await shot(`${theme}-week`);
-    await page.goto(`/notes?id=${id}`); await expect(page.locator(".prose")).toBeVisible(); await shot(`${theme}-notes`);
-    await page.getByRole("button", { name: "Edit" }).click(); await shot(`${theme}-note-edit`);
-    await page.goto("/notes"); await expect(page.locator(".cards li")).toHaveCount(4);
-    if (test.info().project.name === "mobile") await page.locator(".places summary").click();
-    await page.getByRole("button", { name: "Open Travel" }).click(); await shot(`${theme}-note-list`);
-  }
+  await page.emulateMedia({ colorScheme: theme });
+  await page.goto("/"); await expect(page.locator(".agenda").getByText("Design review")).toBeVisible(); await shot(`${theme}-today`);
+  await page.goto("/tasks"); await expect(page.getByText("Learn three constellations")).toBeVisible(); await shot(`${theme}-tasks`);
+  await page.goto("/calendar"); await expect(page.locator(".agenda").getByText("Design review")).toBeVisible(); await shot(`${theme}-month`);
+  await page.getByRole("button", { name: "Week", exact: true }).click(); await shot(`${theme}-week`);
+  await page.goto(`/notes?id=${id}`); await expect(page.locator(".prose")).toBeVisible(); await shot(`${theme}-notes`);
+  await page.getByRole("button", { name: "Edit" }).click(); await expect(page.locator("input.note-title")).toHaveCSS("font-size", "30px"); await shot(`${theme}-note-edit`);
+  await page.goto("/notes"); await expect(page.locator(".cards li")).toHaveCount(4);
+  if (test.info().project.name === "mobile") await page.locator(".places summary").click();
+  await page.getByRole("button", { name: "Open Travel" }).click(); await shot(`${theme}-note-list`);
+  await page.goto("/settings"); await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible(); await shot(`${theme}-settings`);
+  await page.goto("/tasks"); await page.getByText("Return library books").click(); await expect(page.getByRole("dialog")).toBeVisible(); await shot(`${theme}-task-dialog`);
+  await page.goto("/calendar"); await page.getByRole("button", { name: "New event" }).click(); await expect(page.getByRole("dialog")).toBeVisible(); await shot(`${theme}-event-dialog`);
+  await page.goto("/"); await page.getByRole("button", { name: "Find" }).click(); await expect(page.getByRole("dialog")).toBeVisible(); await shot(`${theme}-find`);
+  await page.goto("/sign-in"); await expect(page.locator(".sign-in .mark")).toBeVisible(); await shot(`${theme}-sign-in`);
 });
 
 test("a browser that signed in when the app was called Luma stays signed in and keeps its unsaved text", async ({ browser }) => {

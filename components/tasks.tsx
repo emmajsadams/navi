@@ -1,5 +1,5 @@
 "use client";
-import { Bell, CalendarDays, CornerDownRight, Folder, Plus, Repeat, Search, Trash2 } from "lucide-react";
+import { Bell, CalendarDays, CornerDownRight, Flag, Folder, Plus, Repeat, Search, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { addDays, daysBetween, moveDays } from "../lib/calendar";
 import { parseQuickAdd } from "../lib/quick-add";
@@ -37,7 +37,7 @@ export function QuickAdd({ project, day }: { project?: string; day?: string }) {
       {task.remindAt && <span><Bell size={13} />{reminderLabel(task.remindAt, task.dueDate ?? null, today)}{task.remindAt <= localStamp() && " (already passed)"}</span>}
       {task.recurrence && <span><Repeat size={13} />{repeatLabel(task.recurrence)}</span>}
       {task.project && <span><Folder size={13} />{task.project}</span>}
-      {task.priority && <span className={`p${task.priority}`}>{PRIORITY[task.priority]} priority</span>}
+      {task.priority && <span><Flag size={13} />{PRIORITY[task.priority]} priority</span>}
       {!task.title && <span>Type what needs doing</span>}
     </p>}
   </form>;
@@ -48,10 +48,11 @@ export function TaskRow({ task, hideDue = false }: { task: Task; hideDue?: boole
   const [working, setWorking] = useState(false);
   const parent = task.parentId && data?.tasks.find((t) => t.id === task.parentId);
   return <li className={working ? "task working" : "task"}>
-    <button className={`check p${task.priority}`} aria-label={`Complete ${task.title}`} disabled={working} onClick={async () => { setWorking(true); await complete(task); setWorking(false); }} />
+    <button className={task.dueDate && task.dueDate < today ? "check late" : "check"} aria-label={`Complete ${task.title}`} disabled={working} onClick={async () => { setWorking(true); await complete(task); setWorking(false); }} />
     <button className="task-main" onClick={() => openTask(task)}>
       <span className="task-title">{task.title}</span>
       <span className="meta">
+        {task.priority < 4 && <span><Flag size={13} />{PRIORITY[task.priority]}</span>}
         {!hideDue && task.dueDate && <span className={task.dueDate < today ? "late" : ""}><CalendarDays size={13} />{dayLabel(task.dueDate, today)}</span>}
         {task.remindAt && <span><Bell size={13} />{reminderLabel(task.remindAt, task.dueDate, today)}</span>}
         {task.recurrence && <span><Repeat size={13} />{repeatLabel(task.recurrence)}</span>}
@@ -147,7 +148,7 @@ export function TaskDialog({ task }: { task: Task }) {
       <label>Project<input list="projects" value={draft.project ?? ""} maxLength={200} onChange={(e) => set({ project: e.target.value || null })} /><datalist id="projects">{[...new Set(data?.tasks.flatMap((t) => t.project ?? []))].map((p) => <option key={p} value={p} />)}</datalist></label>
       <div className="quick-dates wide">{[["Today", today], ["Tomorrow", addDays(today, 1)], ["Next week", addDays(today, 7)]].map(([label, day]) => <button type="button" key={label} aria-pressed={draft.dueDate === day} onClick={() => setDue(day)}>{label}</button>)}</div>
       <footer className="wide">
-        <button type="button" className="danger" onClick={async () => { if (await attempt(() => call("setTrashed", { type: "task", id: task.id, trashed: true }))) { openTask(null); toast(`Moved to trash: ${task.title}`, { action: { label: "Undo", run: () => void attempt(() => call("setTrashed", { type: "task", id: task.id, trashed: false })) } }); } }}><Trash2 size={16} />Trash</button>
+        <button type="button" onClick={async () => { if (await attempt(() => call("setTrashed", { type: "task", id: task.id, trashed: true }))) { openTask(null); toast(`Moved to trash: ${task.title}`, { action: { label: "Undo", run: () => void attempt(() => call("setTrashed", { type: "task", id: task.id, trashed: false })) } }); } }}><Trash2 size={16} />Trash</button>
         <button className="primary" disabled={saving || !changed.length || !draft.title.trim()}>{saving ? "Saving…" : "Save"}</button>
       </footer>
     </form>
