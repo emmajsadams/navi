@@ -126,7 +126,7 @@ struct Mark: View {
                 wire.addQuadCurve(to: CGPoint(x: 96, y: to), control: CGPoint(x: 50, y: bend))
                 context.stroke(wire, with: .color(Color(.wire)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
             }
-            context.fill(Path(ellipseIn: CGRect(x: 57, y: 44.2, width: 18, height: 18)), with: .color(.accentColor))
+            context.fill(Path(ellipseIn: CGRect(x: 57, y: 44.2, width: 18, height: 18)), with: .color(Color(.accent)))
         }.frame(width: 64, height: 49).accessibilityHidden(true)
     }
 }

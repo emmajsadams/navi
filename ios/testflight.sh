@@ -14,6 +14,7 @@ cd "$(dirname "$0")/.."
 key="${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8}"
 [ -f "$key" ] || fail "No key at $key"
 team=$(sed -nE 's/^DEVELOPMENT_TEAM *= *([A-Z0-9]{10}) *(\/\/.*)?$/\1/p' ios/Config/Local.xcconfig 2>/dev/null || true)
+[ "$(printf '%s\n' "$team" | wc -l)" -eq 1 ] || fail "ios/Config/Local.xcconfig sets DEVELOPMENT_TEAM more than once"
 [ -n "$team" ] || fail "Put DEVELOPMENT_TEAM = <team ID> in ios/Config/Local.xcconfig"
 [ "$(git rev-parse --is-shallow-repository)" = false ] || fail "This clone has no history, so the build number would be wrong. Run git fetch --unshallow."
 if [ "$upload" = yes ]; then
@@ -31,7 +32,8 @@ git worktree add -q --detach "$out/src" "$commit"
 echo "Build $build from $commit"
 
 # The phone app has no entitlements. If it gets some, they must be added to its temporary signature below.
-if xcodebuild -showBuildSettings -project "$out/src/ios/Navi.xcodeproj" -target Navi -configuration Release 2>/dev/null | grep -qE ' CODE_SIGN_ENTITLEMENTS = .'; then
+xcodebuild -showBuildSettings -project "$out/src/ios/Navi.xcodeproj" -target Navi -configuration Release > "$out/settings" 2>/dev/null || fail "Can't read the iPhone app's build settings"
+if grep -qE ' CODE_SIGN_ENTITLEMENTS = .' "$out/settings"; then
   fail "The iPhone app has entitlements now. Update this script to sign with them."
 fi
 # Not signed while building: that needs a registered watch. The export below signs with Apple's own distribution certificate.

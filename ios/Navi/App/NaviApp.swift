@@ -11,7 +11,8 @@ struct NaviApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView().environment(store).tint(.accentColor)
+            // By name: `.accentColor` came out in the system's blue on iOS 26.
+            RootView().environment(store).tint(Color(.accent))
                 .preferredColorScheme(Self.demoLook)
                 .onOpenURL { link in
                     if let connection = Connection(link: link) { store.pendingConnection = connection }
