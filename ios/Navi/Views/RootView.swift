@@ -73,7 +73,9 @@ struct Columns<ID: Hashable, Sidebar: View, Detail: View>: View {
         let path = wide ? [] : open.map { [$0] } ?? [] // read here, not in the binding below, or going back would change nothing on screen
         HStack(spacing: 0) {
             NavigationStack(path: Binding { path } set: { if !wide { open = $0.last } }) {
-                sidebar(wide ? $open : nil).navigationDestination(for: ID.self) { detail($0) }
+                sidebar(wide ? $open : nil)
+                    .ignoresSafeArea(.container, edges: wide ? .trailing : []) // the tab bar is beside the other column
+                    .navigationDestination(for: ID.self) { detail($0) }
             }.frame(maxWidth: wide ? 340 : .infinity)
             if wide {
                 Divider().ignoresSafeArea()

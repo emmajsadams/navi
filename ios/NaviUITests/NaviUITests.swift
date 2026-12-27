@@ -131,6 +131,7 @@ final class NaviUITests: XCTestCase {
         let text = app.textViews["Note text"]
         XCTAssertTrue(text.waitForExistence(timeout: 5))
         text.tap(); text.typeText("Typed while folding ")
+        typed("Typed while folding", in: text)
         try fold(to: 180)
         XCTAssertTrue(text.waitForExistence(timeout: 5))
         XCTAssertTrue((text.value as? String ?? "").contains("Typed while folding"))
@@ -151,6 +152,7 @@ final class NaviUITests: XCTestCase {
         let title = app.descendants(matching: .any)["title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.tap(); title.typeText("Buy stamps")
+        typed("Buy stamps", in: title) // a slow simulator can still be typing, which is not text lost by folding
         try fold(to: 0)
         XCTAssertEqual(title.value as? String, "Buy stamps")
         app.buttons["Save"].tap()
@@ -167,6 +169,10 @@ final class NaviUITests: XCTestCase {
         guard device.responds(to: NSSelectorFromString("hinge")), let hinge = device.value(forKey: "hinge") as? NSObject else { throw XCTSkip("This phone does not fold") }
         hinge.setValue(angle * .pi / 180, forKey: "angle") // it takes radians
         Thread.sleep(forTimeInterval: 2) // the screens change over
+    }
+    @MainActor private func typed(_ words: String, in field: XCUIElement) {
+        let arrived = expectation(for: NSPredicate(format: "value CONTAINS %@", words), evaluatedWith: field)
+        wait(for: [arrived], timeout: 15)
     }
     @MainActor private func goBack() {
         let back = app.buttons["BackButton"].firstMatch
