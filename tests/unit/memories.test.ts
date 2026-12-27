@@ -208,3 +208,32 @@ test("clients are told when a fact was last confirmed, not since when it is true
   expect(fact.lastConfirmed).toMatch(/^\d{4}-\d\d-\d\d$/);
   expect(fact).not.toHaveProperty("since");
 });
+test("a fact typed by hand never hides another one, unless the owner said it replaces it", async () => {
+  const me = owner(), ai = await connect(), nuts = await me.mutation(api.memories.add, { text: "Allergic to nuts" });
+  await ai.ok("remember", { fact: "Is vegetarian", replaces: nuts.id }); // wrong
+  await me.mutation(api.memories.add, { text: "Is vegetarian" });
+  expect(texts((await all()).kept).sort()).toEqual(["Allergic to nuts", "Is vegetarian"]);
+  expect((await all()).waiting).toEqual([]);
+  await me.mutation(api.memories.add, { text: "Allergic to peanuts only", replaces: nuts.id });
+  expect(texts((await all()).kept).sort()).toEqual(["Allergic to peanuts only", "Is vegetarian"]);
+  await expect(owner("b").mutation(api.memories.add, { text: "x", replaces: nuts.id })).rejects.toThrow("Not found");
+});
+test("a client hears when the fact it wanted replaced is still kept", async () => {
+  const me = owner(), ai = await connect(), york = await me.mutation(api.memories.add, { text: "Lives in York" }), leeds = await me.mutation(api.memories.add, { text: "Lives in Leeds" });
+  const kept = await ai.ok("remember", { fact: "Lives in Leeds", replaces: york.id });
+  expect(kept).toMatchObject({ status: "kept", next: expect.stringContaining("still kept") });
+  expect((await ai.ok("remember", { fact: "Lives in Leeds", replaces: leeds.id })).next).not.toContain("still kept");
+  await ai.ok("remember", { fact: "Lives in Bath", replaces: york.id });
+  expect((await ai.ok("remember", { fact: "Lives in Bath", replaces: leeds.id })).next).toContain("still kept");
+  expect((await ai.ok("remember", { fact: "Lives in Bath", replaces: york.id })).next).not.toContain("still kept");
+});
+test("a discarded suggestion that is restored replaces what took the old fact's place", async () => {
+  const me = owner(), ai = await connect(), york = await me.mutation(api.memories.add, { text: "Lives in York" });
+  const bath = await ai.ok("remember", { fact: "Lives in Bath", replaces: york.id }), leeds = await ai.ok("remember", { fact: "Lives in Leeds", replaces: york.id });
+  const discarded = await me.mutation(api.memories.setForgotten, { id: bath.id, forgotten: true });
+  await me.mutation(api.memories.keep, { id: leeds.id });
+  await me.mutation(api.memories.setForgotten, { id: bath.id, forgotten: false, expectedVersion: discarded.version }); // Undo still works
+  expect((await all()).waiting).toMatchObject([{ replaces: { text: "Lives in Leeds" } }]);
+  await me.mutation(api.memories.keep, { id: bath.id });
+  expect(texts((await all()).kept)).toEqual(["Lives in Bath"]);
+});

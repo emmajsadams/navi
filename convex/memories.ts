@@ -62,29 +62,27 @@ export const suggest = mutation({
     const replaces = args.replaces ? (await ownedKept(ctx, owner, args.replaces))._id : undefined;
     const now = await current(ctx, owner), already = now.find((m) => same(m.text, fact));
     // Someone suggested the same words without saying what they replace. The version changes, so a Keep pressed before seeing this is refused.
-    if (already && !already.kept && replaces && !now.some((m) => m.kept && m._id === already.replaces)) {
+    const link = already && !already.kept && replaces && !now.some((m) => m.kept && m._id === already.replaces);
+    if (link) {
       await ctx.db.patch(already._id, { replaces, updatedAt: Date.now(), version: already.version + 1 });
       await note(ctx, owner, args.actor, "suggested", already._id);
     }
-    if (already) return { id: already._id, status: already.kept ? ("kept" as const) : ("waiting" as const) };
+    if (already) return { id: already._id, status: already.kept ? ("kept" as const) : ("waiting" as const), oldFactStays: !!replaces && !link && replaces !== already._id && replaces !== already.replaces };
     const refused = (await forgottenOnes(ctx, owner)).find((m) => !m.kept && same(m.text, fact));
-    if (refused) return { id: refused._id, status: "refused" as const };
+    if (refused) return { id: refused._id, status: "refused" as const, oldFactStays: false };
     if (now.filter((m) => !m.kept).length >= MAX_WAITING) fail(`${WAITING_FULL}. Nothing was added; ask them to go through those first`);
     const id = await ctx.db.insert("memories", { owner, text: fact, quote: args.quote ? oneLine(args.quote, "Quote", 500) : undefined, mayChange: args.mayChange ?? false, replaces, from: args.actor.slice(0, 100), kept: false, confirmedAt: Date.now(), updatedAt: Date.now(), version: 1 });
     await note(ctx, owner, args.actor, "suggested", id);
-    return { id, status: "waiting" as const };
+    return { id, status: "waiting" as const, oldFactStays: false };
   },
 });
 
-export const add = mutation({ args: { text: v.string(), mayChange: v.optional(v.boolean()), actor: v.optional(v.string()) }, handler: async (ctx, args) => {
-  const owner = await requireOwner(ctx), fact = oneLine(args.text);
-  const already = (await current(ctx, owner)).find((m) => same(m.text, fact));
-  if (already?.kept) fail("Navi already remembers this");
-  if (already) return save(ctx, owner, args.actor, already, { mayChange: args.mayChange ?? already.mayChange, keep: true }); // an AI suggested it first
-  await room(ctx, owner);
-  const id = await ctx.db.insert("memories", { owner, text: fact, mayChange: args.mayChange ?? false, from: "you", kept: true, confirmedAt: Date.now(), updatedAt: Date.now(), version: 1 });
-  await note(ctx, owner, args.actor, "kept", id);
-  return view((await ctx.db.get(id))!);
+/** `replaces` is a fact the owner was shown this would hide. One that only an AI named is ignored, because typing a fact shouldn't hide another. */
+export const add = mutation({ args: { text: v.string(), mayChange: v.optional(v.boolean()), replaces: v.optional(v.string()), actor: v.optional(v.string()) }, handler: async (ctx, args) => {
+  const owner = await requireOwner(ctx), fact = oneLine(args.text), replaces = args.replaces ? (await ownedKept(ctx, owner, args.replaces))._id : undefined;
+  const suggested = (await current(ctx, owner)).find((m) => !m.kept && same(m.text, fact));
+  const id = suggested?._id ?? (await ctx.db.insert("memories", { owner, text: fact, mayChange: false, from: "you", kept: false, confirmedAt: Date.now(), updatedAt: Date.now(), version: 0 }));
+  return save(ctx, owner, args.actor, { ...(await ctx.db.get(id))!, replaces }, { mayChange: args.mayChange, keep: true });
 }});
 
 /** Changes a memory. Keeping a suggestion hides the fact it replaces. */
@@ -97,8 +95,9 @@ async function save(ctx: MutationCtx, owner: string, actor: string | undefined, 
       await ctx.db.patch(old._id, { forgottenAt: Date.now(), updatedAt: Date.now(), version: old.version + 1 });
       await note(ctx, owner, actor, "replaced", old._id);
     }
-    // Anything else waiting to replace the old fact now replaces this one, or both would end up kept.
-    for (const m of await current(ctx, owner)) if (!m.kept && m._id !== memory._id && m.replaces === memory.replaces) await ctx.db.patch(m._id, { replaces: memory._id, updatedAt: Date.now(), version: m.version + 1 });
+    // Any other suggestion to replace the old fact now replaces this one, or both would end up kept. A discarded one may be restored, and shows this then.
+    for (const m of [...(await current(ctx, owner)), ...(await forgottenOnes(ctx, owner))]) if (!m.kept && m._id !== memory._id && m.replaces === memory.replaces)
+      await ctx.db.patch(m._id, { replaces: memory._id, ...(m.forgottenAt === undefined ? { updatedAt: Date.now(), version: m.version + 1 } : {}) });
   }
   if (keeps) await room(ctx, owner);
   if (keeps || (memory.kept && !same(fact, memory.text))) await onlyOne(ctx, owner, fact, memory._id);
