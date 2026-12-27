@@ -5,15 +5,15 @@ import SwiftUI
 struct NotesView: View {
     @Environment(Store.self) private var store
     @State private var search = ""
-    @State private var opened: NoteSummary?
+    @State private var openID: String?
+    @State private var opened: NoteSummary? // stays after closing, so the note is still there while it slides away
     @State private var note: Note?
     @State private var editor: Editor?
-    @State private var column = NavigationSplitViewColumn.sidebar
     private struct Editor: Identifiable { let id = UUID(); var note: Note? }
 
     var body: some View {
-        NavigationSplitView(preferredCompactColumn: $column) {
-            List(selection: Binding { opened?.id } set: { open($0) }) {
+        Columns(open: $openID) { selection in
+            List(selection: selection) {
                 if let problem = store.notesProblem { Label(problem, systemImage: "wifi.exclamationmark").font(.footnote) }
                 ForEach(store.notes) { note in
                     NavigationLink(value: note.id) {
@@ -39,18 +39,16 @@ struct NotesView: View {
             }
             .refreshable { await store.loadNotes(matching: search) }
             .toolbar { Button("Add note", systemImage: "plus") { editor = Editor() } }
-        } detail: {
-            if let opened { NoteView(summary: opened, note: $note) { editor = Editor(note: $0) }.id(opened.id) }
+        } detail: { id in
+            if let opened, opened.id == id { NoteView(summary: opened, note: $note) { editor = Editor(note: $0) }.id(opened.id) }
             else { ContentUnavailableView("No note open", systemImage: "note.text", description: Text("Choose one from the list.")) }
         }
-        .navigationSplitViewStyle(.balanced)
+        .onChange(of: openID) { _, id in
+            guard let id, id != opened?.id else { return }
+            opened = store.notes.first { $0.id == id }
+            note = nil
+        }
         .sheet(item: $editor) { NoteEditor(note: $0.note) { note = $0 } }
-    }
-    private func open(_ id: String?) {
-        guard id != opened?.id else { return }
-        opened = store.notes.first { $0.id == id }
-        note = nil
-        column = opened == nil ? .sidebar : .detail
     }
 }
 

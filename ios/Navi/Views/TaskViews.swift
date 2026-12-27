@@ -46,14 +46,13 @@ struct BrowseView: View {
     @Environment(\.horizontalSizeClass) private var width
     @State private var search = ""
     @State private var chosen: TaskFilter?
-    @State private var column = NavigationSplitViewColumn.sidebar
     @State private var adding: NewTask?
 
     var body: some View {
         let words = search.split(separator: " ")
         let found = store.tasks.filter { t in words.allSatisfy { "\(t.title) \(t.description) \(t.project ?? "") \(t.labels.joined(separator: " "))".localizedStandardContains($0) } }
-        NavigationSplitView(preferredCompactColumn: $column) {
-            List(selection: $chosen) {
+        Columns(open: $chosen) { selection in
+            List(selection: selection) {
                 SyncProblemRow()
                 if words.isEmpty {
                     Section { ForEach([TaskFilter.all, .reminder, .undated], id: \.self, content: link) }
@@ -67,8 +66,8 @@ struct BrowseView: View {
             // Side by side, the list on the right already has these.
             .modifier(TaskChrome(title: "Tasks", add: width == .regular ? nil : { adding = NewTask(draft: TaskDraft()) }))
             .searchable(text: $search, prompt: "Search open tasks")
-        } detail: {
-            let filter = chosen ?? .all
+        } detail: { open in
+            let filter = open ?? .all
             let tasks = store.tasks.filter(filter.includes).sorted(by: NaviTask.dueFirst)
             List {
                 SyncProblemRow()
@@ -77,8 +76,6 @@ struct BrowseView: View {
             }
             .modifier(TaskChrome(title: filter.title) { adding = NewTask(draft: filter.draft) })
         }
-        .navigationSplitViewStyle(.balanced)
-        .onChange(of: chosen) { column = chosen == nil ? .sidebar : .detail }
         .sheet(item: $adding) { TaskEditor(draft: $0.draft) } // above both columns, which are rebuilt when the phone folds
     }
 

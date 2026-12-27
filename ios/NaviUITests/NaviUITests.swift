@@ -115,6 +115,15 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Paint colors"].waitForExistence(timeout: 5), "There is a way back to the list")
         XCTAssertTrue(app.buttons["Add note"].isHittable)
         shot("duo-3b-list-closed")
+        // Folding while a note is open used to lose the back button now and then, so once is not enough.
+        for _ in 1...4 {
+            try fold(to: 180)
+            app.staticTexts["Trip ideas"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
+            try fold(to: 0)
+            goBack()
+            XCTAssertTrue(app.staticTexts["Paint colors"].waitForExistence(timeout: 5))
+        }
         app.staticTexts["Trip ideas"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
 
@@ -152,11 +161,11 @@ final class NaviUITests: XCTestCase {
         tab("Today").tap(); shot("duo-7-today-closed")
         try fold(to: 180); shot("duo-8-today-open")
     }
-    /// By name, because older versions of Xcode that also build this don't have the hinge.
+    /// In degrees; 180 is open. By name, because older versions of Xcode that also build this don't have the hinge.
     @MainActor private func fold(to angle: Double) throws {
         let device = XCUIDevice.shared
         guard device.responds(to: NSSelectorFromString("hinge")), let hinge = device.value(forKey: "hinge") as? NSObject else { throw XCTSkip("This phone does not fold") }
-        hinge.setValue(angle, forKey: "angle")
+        hinge.setValue(angle * .pi / 180, forKey: "angle") // it takes radians
         Thread.sleep(forTimeInterval: 2) // the screens change over
     }
     @MainActor private func goBack() {
