@@ -1,6 +1,6 @@
-# Luma agent contract
+# Navi agent contract
 
-GitHub Issues in emmajsadams/luma are the source of truth for scope, acceptance, dependencies, decisions, blockers and evidence. Read the issue before editing. Work from one approved, scoped issue in an isolated branch/worktree. Do not create a competing backlog.
+GitHub Issues in emmajsadams/navi are the source of truth for scope, acceptance, dependencies, decisions, blockers and evidence. Read the issue before editing. Work from one approved, scoped issue in an isolated branch/worktree. Do not create a competing backlog.
 
 ## Delivery
 - Write a failing behavioral test, observe the failure, implement, then run the full relevant suite.

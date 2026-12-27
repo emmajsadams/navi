@@ -1,21 +1,21 @@
 import XCTest
-@testable import Luma
+@testable import Navi
 
 final class CoreTests: XCTestCase {
-    private let secret = "luma_" + String(repeating: "a", count: 43)
+    private let secret = "navi_" + String(repeating: "a", count: 43)
     private let utc = TimeZone(identifier: "UTC")!
 
     func testPairingLink() {
-        let good = Connection(link: URL(string: "luma://connect?url=https%3A%2F%2Fmac.example.ts.net%3A8447%2Fmcp&token=\(secret)")!)
+        let good = Connection(link: URL(string: "navi://connect?url=https%3A%2F%2Fmac.example.ts.net%3A8447%2Fmcp&token=\(secret)")!)
         XCTAssertEqual(good?.url.absoluteString, "https://mac.example.ts.net:8447/mcp")
         XCTAssertEqual(good?.token, secret)
-        for bad in ["luma://connect?url=http%3A%2F%2Fx%2Fmcp&token=\(secret)", "luma://connect?url=https%3A%2F%2Fx&token=nope", "luma://other?url=https%3A%2F%2Fx&token=\(secret)", "https://connect?url=https%3A%2F%2Fx&token=\(secret)"] {
+        for bad in ["navi://connect?url=http%3A%2F%2Fx%2Fmcp&token=\(secret)", "navi://connect?url=https%3A%2F%2Fx&token=nope", "navi://other?url=https%3A%2F%2Fx&token=\(secret)", "https://connect?url=https%3A%2F%2Fx&token=\(secret)"] {
             XCTAssertNil(Connection(link: URL(string: bad)!), bad)
         }
     }
 
     func testDraftSendsOnlyWhatChanged() {
-        let task = LumaTask(id: "a", title: "Rent", dueDate: "2026-03-10", remindAt: "2026-03-10T09:00", project: "Home", version: 4)
+        let task = NaviTask(id: "a", title: "Rent", dueDate: "2026-03-10", remindAt: "2026-03-10T09:00", project: "Home", version: 4)
         var draft = TaskDraft(task)
         XCTAssertEqual(draft.changes(from: task), [:])
         draft.setDue("2026-03-12")
@@ -33,7 +33,7 @@ final class CoreTests: XCTestCase {
 
     func testReminderPlan() {
         let now = Day.date("2026-03-10T12:00", zone: utc)!
-        func task(_ id: String, _ at: String?, status: String = "todo") -> LumaTask { LumaTask(id: id, title: id, status: status, remindAt: at) }
+        func task(_ id: String, _ at: String?, status: String = "todo") -> NaviTask { NaviTask(id: id, title: id, status: status, remindAt: at) }
         let tasks = [task("later", "2026-03-12T09:00"), task("soon", "2026-03-10T12:01"), task("missed", "2026-03-10T09:00"), task("shown", "2026-03-10T08:00"), task("ancient", "2026-01-01T09:00"), task("done", "2026-03-11T09:00", status: "done"), task("none", nil)]
         let plan = ReminderPlan(tasks: tasks, known: ["shown@2026-03-10T08:00"], now: now, zone: utc)
         XCTAssertEqual(plan.upcoming.map(\.taskId), ["soon", "later"])
@@ -46,7 +46,7 @@ final class CoreTests: XCTestCase {
 
     func testReminderPlanKeepsTheSoonestWhenThereAreTooMany() {
         let now = Day.date("2026-03-10T12:00", zone: utc)!
-        let tasks = (1...80).map { LumaTask(id: "\($0)", title: "t", remindAt: Day.add($0, to: "2026-03-10") + "T09:00") }
+        let tasks = (1...80).map { NaviTask(id: "\($0)", title: "t", remindAt: Day.add($0, to: "2026-03-10") + "T09:00") }
         let plan = ReminderPlan(tasks: tasks.shuffled(), known: [], now: now, zone: utc)
         XCTAssertEqual(plan.upcoming.map(\.taskId), (1...ReminderPlan.capacity).map(String.init))
         XCTAssertEqual(plan.tasksAhead, 80)
@@ -54,7 +54,7 @@ final class CoreTests: XCTestCase {
 
     func testASkippedDayDoesNotEndDailyReminders() {
         let now = Day.date("2026-03-10T12:00", zone: utc)!
-        let pills = LumaTask(id: "p", title: "Pills", dueDate: "2026-03-08", remindAt: "2026-03-08T21:00", recurrence: Recurrence(every: 1, unit: "day"))
+        let pills = NaviTask(id: "p", title: "Pills", dueDate: "2026-03-08", remindAt: "2026-03-08T21:00", recurrence: Recurrence(every: 1, unit: "day"))
         let plan = ReminderPlan(tasks: [pills], known: ["p@2026-03-09T21:00"], now: now, zone: utc)
         XCTAssertEqual(plan.upcoming.map(\.at), (10...16).map { "2026-03-\($0)T21:00" })
         XCTAssertEqual(Set(plan.upcoming.map(\.key)), ["p@2026-03-08T21:00"])
@@ -63,7 +63,7 @@ final class CoreTests: XCTestCase {
 
     func testAReminderStaysCurrentWhenItsTaskCatchesUpToIt() {
         let daily = Recurrence(every: 1, unit: "day"), monday = Day.date("2026-03-09T12:00", zone: utc)!, tuesday = Day.date("2026-03-10T09:20", zone: utc)!
-        func pills(_ day: String) -> LumaTask { LumaTask(id: "p", title: "Pills", dueDate: day, remindAt: day + "T09:00", recurrence: daily) }
+        func pills(_ day: String) -> NaviTask { NaviTask(id: "p", title: "Pills", dueDate: day, remindAt: day + "T09:00", recurrence: daily) }
         let fired = ReminderPlan(tasks: [pills("2026-03-09")], known: [], now: monday, zone: utc).upcoming[0]
         XCTAssertEqual(fired.at, "2026-03-10T09:00")
         XCTAssertTrue(ReminderPlan(tasks: [pills("2026-03-10")], known: [], now: tuesday, zone: utc).isCurrent(fired.keys), "Monday was done elsewhere; Tuesday still needs doing")
@@ -72,8 +72,8 @@ final class CoreTests: XCTestCase {
 
     func testDailyTasksDoNotCrowdOutAOneOff() {
         let now = Day.date("2026-03-10T12:00", zone: utc)!
-        var tasks = (1...20).map { LumaTask(id: "d\($0)", title: "Daily", dueDate: "2026-03-11", remindAt: "2026-03-11T09:00", recurrence: Recurrence(every: 1, unit: "day")) }
-        tasks.append(LumaTask(id: "once", title: "Once", remindAt: "2026-03-25T09:00"))
+        var tasks = (1...20).map { NaviTask(id: "d\($0)", title: "Daily", dueDate: "2026-03-11", remindAt: "2026-03-11T09:00", recurrence: Recurrence(every: 1, unit: "day")) }
+        tasks.append(NaviTask(id: "once", title: "Once", remindAt: "2026-03-25T09:00"))
         let plan = ReminderPlan(tasks: tasks, known: [], now: now, zone: utc)
         XCTAssertEqual(plan.upcoming.count, ReminderPlan.capacity)
         XCTAssertTrue(plan.upcoming.contains { $0.taskId == "once" })
@@ -88,8 +88,8 @@ final class CoreTests: XCTestCase {
     }
 
     func testAnEditKeepsChangesMadeElsewhere() {
-        let old = LumaTask(id: "a", title: "Rent", dueDate: "2026-03-10", remindAt: "2026-03-10T09:00", version: 1)
-        let new = LumaTask(id: "a", title: "Rent", description: "Pay online", dueDate: "2026-03-20", remindAt: "2026-03-20T09:00", version: 2)
+        let old = NaviTask(id: "a", title: "Rent", dueDate: "2026-03-10", remindAt: "2026-03-10T09:00", version: 1)
+        let new = NaviTask(id: "a", title: "Rent", description: "Pay online", dueDate: "2026-03-20", remindAt: "2026-03-20T09:00", version: 2)
         var draft = TaskDraft(old)
         draft.priority = 1
         XCTAssertEqual(draft.rebased(from: old, onto: new).changes(from: new), ["priority": .int(1)])
@@ -101,7 +101,7 @@ final class CoreTests: XCTestCase {
         let store = Store(api: LostReply())
         var draft = TaskDraft()
         draft.title = "Buy stamps"
-        do { try await store.create(draft, requestId: "r", isRetry: false); XCTFail("should fail") } catch { XCTAssertEqual(error as? LumaError, .unreachable) }
+        do { try await store.create(draft, requestId: "r", isRetry: false); XCTFail("should fail") } catch { XCTAssertEqual(error as? NaviError, .unreachable) }
         draft.description = "The large ones"
         try await store.create(draft, requestId: "r", isRetry: true)
         XCTAssertEqual(store.tasks.map(\.description), ["The large ones"])
@@ -133,7 +133,7 @@ final class CoreTests: XCTestCase {
         StubProtocol.reply = reply
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
-        return LiveAPI(Connection(address: "https://luma.test/mcp", token: secret)!, configuration: configuration)
+        return LiveAPI(Connection(address: "https://navi.test/mcp", token: secret)!, configuration: configuration)
     }
     private func result(_ json: String, isError: Bool = false) -> String {
         let text = String(data: try! JSONEncoder().encode(json), encoding: .utf8)!
@@ -160,22 +160,22 @@ final class CoreTests: XCTestCase {
     }
 
     func testErrorsAreReported() async {
-        for (status, body, expected) in [(401, "{}", LumaError.unauthorized), (502, "", .unreachable), (200, result("Conflict: read it again", isError: true), .conflict), (200, "<html>", .unexpected("status 200"))] {
+        for (status, body, expected) in [(401, "{}", NaviError.unauthorized), (502, "", .unreachable), (200, result("Conflict: read it again", isError: true), .conflict), (200, "<html>", .unexpected("status 200"))] {
             do { _ = try await api { _, _ in (status, body) }.call("get_overview", [:]); XCTFail("should fail") }
-            catch { XCTAssertEqual(error as? LumaError, expected) }
+            catch { XCTAssertEqual(error as? NaviError, expected) }
         }
     }
 }
 
 /// Creates the task, but the first answer never arrives.
-private actor LostReply: LumaAPI {
+private actor LostReply: NaviAPI {
     private let demo = DemoAPI()
     private var made: Data?
     func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data {
         guard tool == "create_tasks" else { return try await demo.call(tool, arguments) }
         if let made { return made }
         made = try await demo.call(tool, arguments)
-        throw LumaError.unreachable
+        throw NaviError.unreachable
     }
 }
 

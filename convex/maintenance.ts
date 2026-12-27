@@ -7,7 +7,7 @@ export const purgeEvals = internalMutation({ args: { olderThanMs: v.number() }, 
   let deleted = 0;
   // Notes can be large, so as many as one call may read, found through their list entries.
   let read = 0;
-  for (const card of await ctx.db.query("noteCards").withIndex("by_owner", (q) => q.gte("owner", "https://mcp.luma.invalid|eval-").lt("owner", "https://mcp.luma.invalid|eval.")).take(500)) {
+  for (const card of await ctx.db.query("noteCards").withIndex("by_owner", (q) => q.gte("owner", "https://mcp.navi.invalid|eval-").lt("owner", "https://mcp.navi.invalid|eval.")).take(500)) {
     if (card._creationTime >= cutoff) continue;
     if (read > 5_000_000) return deleted;
     const note = await ctx.db.get(card.noteId);
@@ -15,9 +15,9 @@ export const purgeEvals = internalMutation({ args: { olderThanMs: v.number() }, 
     await ctx.db.delete(card._id); deleted++;
   }
   for (const table of ["tasks", "events", "calendarFeeds", "handoffs", "activity"] as const)
-    for (const row of await ctx.db.query(table).withIndex("by_owner", (q) => q.gte("owner", "https://mcp.luma.invalid|eval-").lt("owner", "https://mcp.luma.invalid|eval.")).take(500))
+    for (const row of await ctx.db.query(table).withIndex("by_owner", (q) => q.gte("owner", "https://mcp.navi.invalid|eval-").lt("owner", "https://mcp.navi.invalid|eval.")).take(500))
       if (row._creationTime < cutoff) { await ctx.db.delete(row._id); deleted++; }
-  for (const file of await ctx.db.query("files").withIndex("by_owner", (q) => q.gte("owner", "https://mcp.luma.invalid|eval-").lt("owner", "https://mcp.luma.invalid|eval.")).take(100))
+  for (const file of await ctx.db.query("files").withIndex("by_owner", (q) => q.gte("owner", "https://mcp.navi.invalid|eval-").lt("owner", "https://mcp.navi.invalid|eval.")).take(100))
     if (file._creationTime < cutoff) { await ctx.storage.delete(file.storageId); await ctx.db.delete(file._id); deleted++; }
   return deleted;
 }});
@@ -30,4 +30,15 @@ export const fillNoteCards = internalMutation({ args: { cursor: v.optional(v.uni
     await syncCard(ctx, note._id);
   }
   return page.isDone ? null : page.continueCursor;
+}});
+/** The app used to be called Luma, and that name is part of every owner id. Moves a batch to the new one; repeat until it returns 0. */
+export const renameOwners = internalMutation({ args: {}, handler: async (ctx) => {
+  const from = "https://mcp.luma.invalid|", to = "https://mcp.navi.invalid|";
+  let moved = 0;
+  for (const table of ["events", "calendarFeeds", "tasks", "notes", "noteCards", "files", "handoffs", "activity"] as const)
+    // Few notes at a time, because they can be large.
+    for (const row of await ctx.db.query(table).withIndex("by_owner", (q) => q.gte("owner", from).lt("owner", "https://mcp.luma.invalid}")).take(table === "notes" ? 5 : 100)) {
+      await ctx.db.patch(row._id, { owner: to + row.owner.slice(from.length) }); moved++;
+    }
+  return moved;
 }});

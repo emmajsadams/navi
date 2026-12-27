@@ -22,12 +22,12 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     private func allowed() async -> Bool { [.authorized, .provisional, .ephemeral].contains(await status()) }
 
     private var queue: Task<Int, Never>?
-    private var latest: [LumaTask]?
+    private var latest: [NaviTask]?
 
     /// Makes notifications match the tasks and returns how many tasks have a reminder ahead.
     /// Runs one at a time, always with the newest tasks, so a slow older run cannot bring back a finished reminder.
     @discardableResult
-    func sync(_ tasks: [LumaTask]) async -> Int {
+    func sync(_ tasks: [NaviTask]) async -> Int {
         latest = tasks
         return await enqueue()
     }
@@ -53,7 +53,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         defaults.removeObject(forKey: "knownReminders")
     }
 
-    private func run(_ tasks: [LumaTask]) async -> Int {
+    private func run(_ tasks: [NaviTask]) async -> Int {
         guard await allowed() else { return 0 }
         let plan = ReminderPlan(tasks: tasks, known: Set(defaults.stringArray(forKey: "knownReminders") ?? []), now: Date())
         let wanted = Set(plan.upcoming.map { Self.prefix + $0.id })
@@ -92,7 +92,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
 
     func sendTest() async throws {
         let content = UNMutableNotificationContent()
-        content.title = "Luma reminders are working"
+        content.title = "Navi reminders are working"
         content.sound = .default
         try await center.add(UNNotificationRequest(identifier: "test", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)))
     }

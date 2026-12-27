@@ -2,8 +2,8 @@ import BackgroundTasks
 import SwiftUI
 
 @main
-struct LumaApp: App {
-    static let refreshTask = "com.emmajsadams.luma.refresh"
+struct NaviApp: App {
+    static let refreshTask = "com.emmajsadams.navi.refresh"
     @State private var store = Store.shared
     @Environment(\.scenePhase) private var phase
 
@@ -14,7 +14,7 @@ struct LumaApp: App {
             RootView().environment(store).tint(.accentColor)
                 .onOpenURL { link in
                     if let connection = Connection(link: link) { store.pendingConnection = connection }
-                    else { store.failure = "That is not a valid Luma pairing code. Make a new one with pnpm luma:token pair iphone." }
+                    else { store.failure = "That is not a valid Navi pairing code. Make a new one with pnpm navi:token pair iphone." }
                 }
         }
         .onChange(of: phase) { _, now in

@@ -3,7 +3,7 @@ import SwiftUI
 struct RootView: View {
     @Environment(Store.self) private var store
     @State private var tab = "today"
-    @State private var opened: LumaTask?
+    @State private var opened: NaviTask?
 
     var body: some View {
         @Bindable var store = store
@@ -26,7 +26,7 @@ struct RootView: View {
         .onChange(of: opened) { open(store.openedTask) }
         .sheet(item: $opened) { TaskEditor(task: $0) }
         .modifier(FailureAlert(text: Binding { store.isEditing ? nil : store.failure } set: { store.failure = $0 }))
-        .alert("Connect to this Luma?", isPresented: Binding { store.pendingConnection != nil && !store.isEditing } set: { if !$0 { store.pendingConnection = nil } }, presenting: store.pendingConnection) { new in
+        .alert("Connect to this Navi?", isPresented: Binding { store.pendingConnection != nil && !store.isEditing } set: { if !$0 { store.pendingConnection = nil } }, presenting: store.pendingConnection) { new in
             Button("Connect") { Task { await store.attempt { try await store.connect(new) } } }
             Button("Cancel", role: .cancel) {}
         } message: { new in

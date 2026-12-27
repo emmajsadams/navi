@@ -1,6 +1,6 @@
 import XCTest
 
-final class LumaUITests: XCTestCase {
+final class NaviUITests: XCTestCase {
     private var app: XCUIApplication!
     override func setUp() { continueAfterFailure = false; app = XCUIApplication() }
 
@@ -82,12 +82,12 @@ final class LumaUITests: XCTestCase {
         let title = app.descendants(matching: .any)["title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.tap(); title.typeText("Buy stamps")
-        // Through the system, as a scanned code would be: app.open would restart Luma and close the editor.
-        XCUIDevice.shared.system.open(URL(string: "luma://connect?url=https://luma.test/mcp&token=luma_" + String(repeating: "a", count: 43))!)
+        // Through the system, as a scanned code would be: app.open would restart Navi and close the editor.
+        XCUIDevice.shared.system.open(URL(string: "navi://connect?url=https://navi.test/mcp&token=navi_" + String(repeating: "a", count: 43))!)
         let ask = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
         if ask.waitForExistence(timeout: 5) { ask.tap() } // iOS may check first
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        let question = app.alerts["Connect to this Luma?"]
+        let question = app.alerts["Connect to this Navi?"]
         XCTAssertFalse(question.waitForExistence(timeout: 4))
         XCTAssertEqual(title.value as? String, "Buy stamps")
         app.buttons["Cancel"].tap()
@@ -98,7 +98,7 @@ final class LumaUITests: XCTestCase {
 
     @MainActor func testUnpairedPhoneExplainsHowToConnect() {
         start()
-        XCTAssertTrue(app.staticTexts["Connect to your Luma"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Connect to your Navi"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["Connect"].isEnabled)
         shot("8-connect")
     }

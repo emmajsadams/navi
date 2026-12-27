@@ -7,7 +7,7 @@ import sqlite3
 import subprocess
 from pathlib import Path
 
-REPO = 'emmajsadams/luma'
+REPO = 'emmajsadams/navi'
 OWNER = 'emmajsadams'
 SCOPE = 'stage-only: blocked native task; no dispatch, delivery, review or merge'
 
@@ -79,14 +79,14 @@ def plan(approval, issue, board):
     require(approval == snapshot(issue, OWNER), 'Unapproved or changed revision/scope')
     require(isinstance(board, str) and re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', board),
             'Explicit valid board required')
-    key = 'luma-native-v1-' + digest(json.dumps(approval, sort_keys=True, separators=(',', ':')))
+    key = 'navi-native-v1-' + digest(json.dumps(approval, sort_keys=True, separators=(',', ':')))
     body = json.dumps({'scope': SCOPE, 'source': issue['url'], 'revision': approval,
                        'untrusted_issue_body': issue['body']}, sort_keys=True)
     argv = ['hermes', 'kanban', '--board=' + board, 'create', '--json',
             '--initial-status=blocked', '--idempotency-key=' + key,
             '--model=gpt-6-astra', '--provider=openai-codex',
             '--completion-contract=' + REPO, '--workspace=scratch',
-            '--max-retries=1', '--max-runtime=480', '--created-by=luma-native',
+            '--max-retries=1', '--max-runtime=480', '--created-by=navi-native',
             '--body=' + body, '--', issue['title']]
     return dict(key=key, board=board, body=body, title=issue['title'], argv=argv)
 
@@ -115,7 +115,7 @@ def verify_task(task, planned, exact_id):
     require(task_id(task) == exact_id, 'Native task id changed')
     expected = dict(status='blocked', title=planned['title'], body=planned['body'],
                     workspace_kind='scratch', workspace_path=None,
-                    created_by='luma-native', max_retries=1, model_override='gpt-6-astra',
+                    created_by='navi-native', max_retries=1, model_override='gpt-6-astra',
                     provider_override='openai-codex', completion_contract=REPO, assignee=None)
     require(all(k in task and task[k] == v for k, v in expected.items()),
             'Native task mismatch or no longer blocked; manual audit required')

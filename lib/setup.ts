@@ -1,6 +1,6 @@
-/** Where the Luma backend's HTTP endpoint is. Server-only. Without it the app shows a setup message and no data. */
+/** Where the Navi backend's HTTP endpoint is. Server-only. Without it the app shows a setup message and no data. */
 export function siteUrl() {
-  const value = process.env.LUMA_SITE_URL?.trim();
+  const value = process.env.NAVI_SITE_URL?.trim();
   if (!value) return null;
   try {
     const url = new URL(value);
@@ -9,8 +9,9 @@ export function siteUrl() {
   } catch { return null; }
 }
 export const setupAvailable = () => siteUrl() !== null;
-export const SESSION = "luma_session";
-export const TOKEN = /^luma_[A-Za-z0-9_-]{43}$/;
+export const SESSION = "navi_session";
+/** Tokens made before the app was renamed start with luma_ and still work. */
+export const TOKEN = /^(?:navi|luma)_[A-Za-z0-9_-]{43}$/;
 
 /** Another website must not be able to act through a signed-in browser. */
 export function sameOrigin(request: Request, type = "application/json") {

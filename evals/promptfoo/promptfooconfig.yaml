@@ -1,4 +1,4 @@
-description: Luma across harnesses
+description: Navi across harnesses
 prompts: ["{{scenario}}"]
 providers:
   - id: file://provider.ts

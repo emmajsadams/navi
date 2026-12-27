@@ -28,7 +28,7 @@ test("a 9:00 event stays at 9:00 across clock changes", () => {
 });
 test("the calendar file is valid: escaping, folding, all-day ends", () => {
   const event: FeedEvent = { id: "e1", title: "Dinner, drinks; 日本語".repeat(4), description: "one\ntwo\r\nEND:VCALENDAR", location: "", allDay: true, start: "2026-03-10", end: "2026-03-11", timeZone: zone, updatedAt: 0 };
-  const ics = toICS("Luma", [event], [{ id: "t1", title: "Pay rent", description: "", dueDate: "2026-03-12", updatedAt: 0 }], "2026-01-01", "2026-12-31");
+  const ics = toICS("Navi", [event], [{ id: "t1", title: "Pay rent", description: "", dueDate: "2026-03-12", updatedAt: 0 }], "2026-01-01", "2026-12-31");
   const lines = ics.split("\r\n");
   expect(ics).not.toMatch(/[^\r]\n/);
   expect(lines.every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true);
@@ -75,7 +75,7 @@ test.each<[string, string, string, Rule, string?]>([
     return `${real.start.toISOString().slice(0, 16)} ${real.end.toISOString().slice(0, 16)}`;
   }).sort();
   expect(ours.length).toBeGreaterThan(4);
-  expect(readBack(toICS("Luma", [e], [], "2020-01-01", until), until)).toEqual(ours);
+  expect(readBack(toICS("Navi", [e], [], "2020-01-01", until), until)).toEqual(ours);
 });
 test("an event inside the hour a clock change skips still ends after it starts", () => {
   for (const [start, end] of [["2027-03-14T02:30", "2027-03-14T03:15"], ["2027-03-14T02:00", "2027-03-14T03:00"]]) {
@@ -85,7 +85,7 @@ test("an event inside the hour a clock change skips still ends after it starts",
 });
 test("a busy calendar stays small and quick", () => {
   const events = Array.from({ length: 300 }, (_, i) => feedEvent({ id: `e${i}`, start: "2020-01-01T09:00", end: "2020-01-01T10:00", description: "x".repeat(5000), recurrence: { every: 1, unit: "day" } }));
-  const began = Date.now(), ics = toICS("Luma", events, [], "2025-03-10", "2027-09-10");
+  const began = Date.now(), ics = toICS("Navi", events, [], "2025-03-10", "2027-09-10");
   expect(ics.length).toBeLessThan(2_500_000);
   expect(Date.now() - began).toBeLessThan(5000);
 });
@@ -121,7 +121,7 @@ test("a calendar link serves only its owner's calendar until it is revoked", asy
   await me.mutation(api.events.create, { timeZone: zone, events: [{ title: "Mine", start: today }] });
   await me.mutation(api.tasks.create, { tasks: [{ title: "Pay rent", dueDate: today }, { title: "Undated" }] });
   await as("other").mutation(api.events.create, { timeZone: zone, events: [{ title: "Theirs", start: today }] });
-  await me.mutation(api.feeds.create, { hash: await sha256(secret), name: "Luma", includeTasks: true });
+  await me.mutation(api.feeds.create, { hash: await sha256(secret), name: "Navi", includeTasks: true });
   const response = await db.fetch(`/feed/${secret}.ics`);
   expect(response.headers.get("content-type")).toContain("text/calendar");
   const ics = await response.text();

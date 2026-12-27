@@ -6,7 +6,7 @@ import { basename, dirname, extname, join, normalize, relative } from "node:path
 const HASH = / ([0-9a-f]{32})$/;
 const TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif", ".heic": "image/heic", ".svg": "image/svg+xml", ".pdf": "application/pdf", ".txt": "text/plain", ".csv": "text/csv" };
 const clean = (name: string) => name.replace(HASH, "").trim();
-/** The Luma folder for an exported directory. */
+/** The Navi folder for an exported directory. */
 const folderOf = (dir: string) => {
   const parts = dir.split("/").map(clean).filter((part) => part && part !== ".");
   while (parts.length && /^(Export(Block)?-[0-9a-f-]{8,}.*|Part-\d+|Private & Shared)$/.test(parts[0])) parts.shift(); // wrappers Notion adds
@@ -59,7 +59,7 @@ const columnsOf = (csv: string) => new Set([...(csv.replace(/^\uFEFF/, "").split
 
 /** Accepts Notion's "Markdown & CSV" export, zipped or not. Large exports contain zips inside the zip. */
 export function planNotion(source: string) {
-  const unzip = (file: string) => { const to = mkdtempSync(join(tmpdir(), "luma-notion-")); if (process.platform === "darwin") execFileSync("/usr/bin/ditto", ["-x", "-k", file, to]); else execFileSync("unzip", ["-qq", file, "-d", to]); return to; };
+  const unzip = (file: string) => { const to = mkdtempSync(join(tmpdir(), "navi-notion-")); if (process.platform === "darwin") execFileSync("/usr/bin/ditto", ["-x", "-k", file, to]); else execFileSync("unzip", ["-qq", file, "-d", to]); return to; };
   const pages: NotionPage[] = [], files: { path: string; source: string; type: string }[] = [], warnings: string[] = [], temporary: string[] = [];
   const found: { path: string; source: string }[] = [];
   const walk = (root: string, dir = root) => {

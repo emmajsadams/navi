@@ -29,7 +29,7 @@ struct ReminderPlan: Equatable {
     func isCurrent(_ keys: [String]) -> Bool { !current.isDisjoint(with: keys) }
     static func key(_ taskId: String, _ remindAt: String) -> String { "\(taskId)@\(remindAt)" }
 
-    init(tasks: [LumaTask], known before: Set<String>, now: Date, zone: TimeZone = .current) {
+    init(tasks: [NaviTask], known before: Set<String>, now: Date, zone: TimeZone = .current) {
         let present = Day.stamp(now, zone: zone), oldest = Day.stamp(now.addingTimeInterval(-86_400), zone: zone)
         var items: [Item] = []
         for task in tasks where !task.isDone {

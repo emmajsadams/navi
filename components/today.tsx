@@ -3,12 +3,12 @@ import Link from "next/link";
 import { addDays } from "../lib/calendar";
 import { byDue, byUrgency, dayLabel, eventTime, moonPhase, onDay } from "../lib/view";
 import { useEvents } from "./calendar";
-import { useLuma } from "./provider";
+import { useNavi } from "./provider";
 import { Loading, QuickAdd, TaskGroup } from "./tasks";
 import { Empty, Moon } from "./ui";
 
 export function TodayPage() {
-  const { data, today } = useLuma();
+  const { data, today } = useNavi();
   const { events, problem } = useEvents(today, addDays(today, 2));
   if (!data) return <Loading />;
   const due = data.tasks.filter((t) => t.dueDate === today).sort(byUrgency), overdue = data.tasks.filter((t) => t.dueDate && t.dueDate < today).sort(byUrgency);

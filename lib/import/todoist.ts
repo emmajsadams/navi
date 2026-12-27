@@ -9,9 +9,9 @@ export type TodoistTask = {
 export type TodoistData = { tasks: TodoistTask[]; projects: { id: string; name: string }[]; sections: { id: string; name: string }[] };
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-/** Understands the simple repeats Luma supports; anything else returns undefined so it can be reported, not guessed. */
+/** Understands the simple repeats Navi supports; anything else returns undefined so it can be reported, not guessed. */
 export function recurrence(text: string, date: string): NewTask["recurrence"] {
-  // Times are kept in the description. "every!" counts from completion, which Luma does not do.
+  // Times are kept in the description. "every!" counts from completion, which Navi does not do.
   const rule = text.toLowerCase().trim().replace(/\s+(at|@)\s.*$/, "").replace(/\s+\d{1,2}(:\d{2})?\s*(am|pm)$/, "");
   const simple: Record<string, NonNullable<NewTask["recurrence"]>> = { daily: { every: 1, unit: "day" }, weekly: { every: 1, unit: "week" }, monthly: { every: 1, unit: "month" }, yearly: { every: 12, unit: "month" }, "every weekday": { every: 1, unit: "weekday" }, "every workday": { every: 1, unit: "weekday" } };
   if (simple[rule]) return simple[rule];

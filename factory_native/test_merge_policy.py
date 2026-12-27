@@ -10,7 +10,7 @@ from factory_native import merge_policy as p
 
 
 def fixture() -> dict[str, Any]:
-    target = dict(repository='emmajsadams/luma', pr=18, issue=11,
+    target = dict(repository='emmajsadams/navi', pr=18, issue=11,
                   revision='d' * 64, head='a' * 40, base='b' * 40)
     return dict(version=1, expected=target, current=copy.deepcopy(target),
                 approved=copy.deepcopy(target), approval_scope='merge',

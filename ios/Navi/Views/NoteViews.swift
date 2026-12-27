@@ -22,7 +22,7 @@ struct NotesView: View {
             }
             .overlay {
                 if store.notes.isEmpty, store.notesProblem == nil {
-                    if search.isEmpty { ContentUnavailableView("No notes yet", systemImage: "note.text", description: Text("Add one here, or ask any AI connected to Luma.")) } else { ContentUnavailableView.search(text: search) }
+                    if search.isEmpty { ContentUnavailableView("No notes yet", systemImage: "note.text", description: Text("Add one here, or ask any AI connected to Navi.")) } else { ContentUnavailableView.search(text: search) }
                 }
             }
             .navigationTitle("Notes")
@@ -113,7 +113,7 @@ private struct NoteEditor: View {
             let saved = await store.attempt(report: { problem = $0 }) {
                 if let note {
                     do { onSave(try await store.saveNote(note, title: title, body: text)) }
-                    catch LumaError.conflict { theirs = try await store.note(note.id); throw CancellationError() }
+                    catch NaviError.conflict { theirs = try await store.note(note.id); throw CancellationError() }
                 } else {
                     let retry = tried
                     tried = true

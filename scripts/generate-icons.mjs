@@ -56,6 +56,6 @@ function icon(size) {
 }
 mkdirSync("public/icons", { recursive: true });
 for (const size of [192, 512])
-  writeFileSync(`public/icons/luma-${size}.png`, icon(size));
-writeFileSync("public/icons/luma-maskable-512.png", icon(512));
+  writeFileSync(`public/icons/navi-${size}.png`, icon(size));
+writeFileSync("public/icons/navi-maskable-512.png", icon(512));
 writeFileSync("app/apple-icon.png", icon(180));

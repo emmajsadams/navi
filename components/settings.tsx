@@ -3,14 +3,14 @@ import { Check, Copy, LogOut, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { BRAND } from "../lib/brand";
 import { drafts } from "../lib/drafts";
-import { useLuma } from "./provider";
+import { useNavi } from "./provider";
 
 type Feed = { id: string; name: string; includeTasks: boolean; createdAt: number; lastUsedAt: number | null };
 const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const newSecret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 
 export function CalendarLinks() {
-  const { call, attempt } = useLuma();
+  const { call, attempt } = useNavi();
   const [feeds, setFeeds] = useState<Feed[] | null>(null);
   const [tasks, setTasks] = useState(true);
   const [link, setLink] = useState<string | null>(null);
@@ -53,13 +53,13 @@ function chooseTheme(next: string) {
 }
 
 export function SettingsPage() {
-  const { attempt } = useLuma();
+  const { attempt } = useNavi();
   const theme = useSyncExternalStore(onTheme, currentTheme, () => "auto");
   return <>
     <header className="page-head"><h1>Settings</h1></header>
     <section className="card"><h2>Appearance</h2><div className="segmented" role="group" aria-label="Appearance">{[["auto", "Match device"], ["light", "Light"], ["dark", "Dark"]].map(([value, label]) => <button key={value} aria-pressed={theme === value} onClick={() => chooseTheme(value)}>{label}</button>)}</div></section>
     <section className="card"><h2>Apple Calendar</h2><CalendarLinks /></section>
-    <section className="card"><h2>This browser</h2><p>Signing out removes this browser’s access. To cancel its token for good, run <code>pnpm luma:token revoke</code> on the Mac that runs {BRAND}.</p>
+    <section className="card"><h2>This browser</h2><p>Signing out removes this browser’s access. To cancel its token for good, run <code>pnpm navi:token revoke</code> on the Mac that runs {BRAND}.</p>
       <button onClick={() => void attempt(async () => { if (drafts.any() && !confirm("Some note text isn’t saved yet. Sign out and discard it?")) return; const r = await fetch("/api/session", { method: "DELETE", headers: { "content-type": "application/json" } }); if (!r.ok) throw new Error("Couldn’t sign out."); drafts.clear(); location.assign("/sign-in"); })}><LogOut size={16} />Sign out</button></section>
   </>;
 }

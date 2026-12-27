@@ -48,7 +48,7 @@ or nested types, booleans masquerading as integers and invalid full digests deny
 
 - `expected`, `current`, `approved`: repository, PR, issue, issue revision SHA256,
   full head SHA and base SHA. All three must match. Approval scope must be `merge`,
-  not the existing adapter's stage-only approval. Repository is pinned to Luma.
+  not the existing adapter's stage-only approval. Repository is pinned to Navi.
 - `builder_session`, `registered_reviewers`, `review`: trusted controller must
   supply actual persisted launcher/session registrations, not worker-chosen IDs.
   Reviewer must be registered and distinct from builder; structured verdict must

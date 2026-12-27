@@ -4,14 +4,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { addDays, daysBetween } from "../lib/calendar";
 import { dayLabel, eventTime, layoutDay, localStamp, longDay, monthGrid, onDay, onThisClock, repeatLabel, time, weekOf, zone, type Event, type Recurrence, type Shown, type Task } from "../lib/view";
-import { useLuma, type CallError } from "./provider";
+import { useNavi, type CallError } from "./provider";
 import { Loading } from "./tasks";
 import { Dialog } from "./ui";
 import { CalendarLinks } from "./settings";
 
 /** Events overlapping from..to on this device's clock. Null until loaded; with keep, the previous days' events until then. */
 export function useEvents(from: string, to: string, keep = false) {
-  const { call, changes } = useLuma();
+  const { call, changes } = useNavi();
   const [found, setFound] = useState<{ key: string; events: Shown[] } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const key = `${from} ${to}`;
@@ -37,7 +37,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const HOUR = 52;
 
 export function CalendarPage() {
-  const { data, today, openTask } = useLuma();
+  const { data, today, openTask } = useNavi();
   const router = useRouter(), asked = useSearchParams().get("day");
   const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && Number.isFinite(Date.parse(asked)) ? asked : today;
   const [mode, setMode] = useState<"month" | "week">("month");
@@ -87,7 +87,7 @@ export function CalendarPage() {
       </aside>
     </div>
     {draft && <EventDialog draft={draft} onClose={() => setDraft(null)} />}
-    {sharing && <Dialog title="Show Luma in Apple Calendar" onClose={() => setSharing(false)}><CalendarLinks /></Dialog>}
+    {sharing && <Dialog title="Show Navi in Apple Calendar" onClose={() => setSharing(false)}><CalendarLinks /></Dialog>}
   </>;
 }
 
@@ -95,7 +95,7 @@ type GridProps = { days: string[]; events: Shown[]; tasksOn: (day: string) => Ta
 const weekday = (day: string, style: "short" | "narrow") => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: style });
 
 function Month({ days, day, events, tasksOn, onPick, onAdd, onEdit }: GridProps & { day: string }) {
-  const { today } = useLuma();
+  const { today } = useNavi();
   return <div className="month">
     <div className="week-names" aria-hidden>{days.slice(0, 7).map((d) => <span key={d}>{weekday(d, "short")}</span>)}</div>
     <div className="cells">{days.map((d) => {
@@ -113,7 +113,7 @@ function Month({ days, day, events, tasksOn, onPick, onAdd, onEdit }: GridProps 
 }
 
 function Week({ days, events, tasksOn, onAdd, onEdit, onPick, onTask }: GridProps & { onTask: (t: Task) => void }) {
-  const { today } = useLuma();
+  const { today } = useNavi();
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => { const box = scroll.current, column = box?.querySelector<HTMLElement>(".week-head .today-cell");
     box?.scrollTo({ top: 7 * HOUR - 12, left: column ? column.offsetLeft - 58 : 0 }); // narrow screens show about three days
@@ -139,7 +139,7 @@ function Week({ days, events, tasksOn, onAdd, onEdit, onPick, onTask }: GridProp
 
 const REPEATS: Recurrence["unit"][] = ["day", "weekday", "week", "month", "year"];
 function EventDialog({ draft, onClose }: { draft: Draft; onClose: () => void }) {
-  const { call, attempt, toast } = useLuma();
+  const { call, attempt, toast } = useNavi();
   const old = draft.event;
   const [form, setForm] = useState<Fields>(() => (old ? fieldsOf(old) : { title: "", location: "", description: "", allDay: false, start: draft.start, end: draft.end, timeZone: zone(), recurrence: null }));
   const [first, setFirst] = useState(form); // what this form started from, or last took in from elsewhere

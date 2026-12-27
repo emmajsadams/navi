@@ -38,7 +38,7 @@ if (source === "todoist") {
       const [made] = await patiently(async () => (await connect()).mutation(api.tasks.create, { tasks: [{ ...task, ...(parent ? { parentId: ids.get(parent) } : {}) }], requestId: key, actor: "todoist-import" }));
       ids.set(id, made.id);
     }
-    console.log(`Imported. ${ids.size} tasks from Todoist are in Luma.`);
+    console.log(`Imported. ${ids.size} tasks from Todoist are in Navi.`);
   }
 } else if (source === "notion" && args[0] && !args[0].startsWith("--")) {
   const plan = planNotion(args[0]);
@@ -77,9 +77,9 @@ if (source === "todoist") {
         const body = relink(page, ids);
         if (body !== page.body) { await patiently(async () => (await connect()).mutation(api.notes.update, { id, body, expectedVersion: version, actor })); linked++; }
       }
-      console.log(`Imported. ${plan.pages.length - failed.length} notes from Notion are in Luma; links or files were connected in ${linked}.`);
+      console.log(`Imported. ${plan.pages.length - failed.length} notes from Notion are in Navi; links or files were connected in ${linked}.`);
       if (failed.length) { console.log("Not imported:"); list(failed); process.exitCode = 1; }
     }
   } finally { for (const dir of plan.temporary) rmSync(dir, { recursive: true, force: true }); }
-} else { console.error("Usage: pnpm luma:import todoist [--token-file F] [--skip-project NAME] [--apply]\n       pnpm luma:import notion EXPORT.zip [--apply]"); process.exit(1); }
+} else { console.error("Usage: pnpm navi:import todoist [--token-file F] [--skip-project NAME] [--apply]\n       pnpm navi:import notion EXPORT.zip [--apply]"); process.exit(1); }
 if (!apply) console.log("\nPreview only; nothing was written. Add --apply to import.");

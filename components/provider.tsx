@@ -7,7 +7,7 @@ import { useTopDialog } from "./ui";
 
 export class CallError extends Error { constructor(message: string, readonly status: number) { super(message); } get conflict() { return this.message.startsWith("Conflict:"); } }
 type Toast = { id: number; text: string; bad?: boolean; action?: { label: string; run: () => void } };
-type Luma = {
+type Navi = {
   data: Snapshot | null; today: string; problem: string | null; changes: number;
   call: <T = unknown>(fn: string, args?: object) => Promise<T>;
   /** Runs a change. A failure is always shown. True if it was saved. */
@@ -16,12 +16,12 @@ type Luma = {
   complete: (task: Task) => Promise<boolean>;
   openTask: (task: Task | null) => void; openedTask: Task | null;
 };
-const Context = createContext<Luma | null>(null);
-export function useLuma() { const value = useContext(Context); if (!value) throw new Error("Missing LumaProvider"); return value; }
+const Context = createContext<Navi | null>(null);
+export function useNavi() { const value = useContext(Context); if (!value) throw new Error("Missing NaviProvider"); return value; }
 const READS = new Set(["snapshot", "note", "notes", "events", "event", "feeds"]);
 let leaving = false; // signed out: drafts are kept on this device, so there is nothing to warn about
 
-export function LumaProvider({ children }: { children: ReactNode }) {
+export function NaviProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Snapshot | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -30,7 +30,7 @@ export function LumaProvider({ children }: { children: ReactNode }) {
   const [openedTask, openTask] = useState<Task | null>(null);
   const stamp = useRef<string | undefined>(undefined), writes = useRef(0), loading = useRef<Promise<void> | null>(null), nextToast = useRef(0);
 
-  const toast = useCallback<Luma["toast"]>((text, options) => {
+  const toast = useCallback<Navi["toast"]>((text, options) => {
     const id = nextToast.current++;
     setToasts((all) => [...all.slice(-2), { id, text, ...options }]);
     setTimeout(() => setToasts((all) => all.filter((t) => t.id !== id)), options?.bad ? 9000 : 6000);
@@ -38,10 +38,10 @@ export function LumaProvider({ children }: { children: ReactNode }) {
 
   const request = useCallback(async <T,>(fn: string, args: object = {}): Promise<T> => {
     let answer: Response;
-    try { answer = await fetch("/api/luma", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fn, args }) }); }
-    catch { throw new CallError(READS.has(fn) ? "Can't reach Luma. Check your connection." : "Can't reach Luma, so this may not have been saved.", 0); }
+    try { answer = await fetch("/api/navi", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fn, args }) }); }
+    catch { throw new CallError(READS.has(fn) ? "Can't reach Navi. Check your connection." : "Can't reach Navi, so this may not have been saved.", 0); }
     if (answer.status === 401) { leaving = true; location.assign("/sign-in?again=1"); throw new CallError("You were signed out.", 401); }
-    const body = (await answer.json().catch(() => ({ error: "Luma gave an unexpected answer." }))) as { value?: T; error?: string };
+    const body = (await answer.json().catch(() => ({ error: "Navi gave an unexpected answer." }))) as { value?: T; error?: string };
     if (!answer.ok) throw new CallError(body.error ?? "Something went wrong.", answer.status);
     return body.value as T;
   }, []);
@@ -66,7 +66,7 @@ export function LumaProvider({ children }: { children: ReactNode }) {
     try { return await request<T>(fn, args); } finally { writes.current++; await refresh(); }
   }, [request, refresh]);
 
-  const attempt = useCallback<Luma["attempt"]>(async (change) => {
+  const attempt = useCallback<Navi["attempt"]>(async (change) => {
     try { await change(); return true; } catch (error) {
       const e = error as CallError;
       toast(e.conflict ? "This was just changed somewhere else, so nothing was saved. Try again." : e.message, { bad: true });
@@ -74,7 +74,7 @@ export function LumaProvider({ children }: { children: ReactNode }) {
     }
   }, [toast]);
 
-  const complete = useCallback<Luma["complete"]>((task) => attempt(async () => {
+  const complete = useCallback<Navi["complete"]>((task) => attempt(async () => {
     const [after] = await call<Task[]>("updateTasks", { updates: [{ id: task.id, status: "done", expectedVersion: task.version }] });
     toast(task.recurrence ? `Done until next time: ${task.title}` : `Done: ${task.title}`, { action: { label: "Undo", run: () => void attempt(() =>
       call("updateTasks", { updates: [{ id: task.id, status: task.status, dueDate: task.dueDate, remindAt: task.remindAt, expectedVersion: after.version }] })) } });

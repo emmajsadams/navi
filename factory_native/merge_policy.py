@@ -7,7 +7,7 @@ import re
 from typing import TypedDict
 
 REQUIRED_CHECKS = ('quality', 'browser', 'factory-native')
-REPOSITORY = 'emmajsadams/luma'
+REPOSITORY = 'emmajsadams/navi'
 
 
 class Decision(TypedDict):

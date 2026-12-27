@@ -11,17 +11,17 @@ const note = (who: ReturnType<typeof as>, title: string, folder?: string, body =
 
 test("a folder moves with everything in it, in the trash too, and nothing else does", async () => {
   const me = as("a"), other = as("b");
-  const [top, deep, near] = [await note(me, "Top", "Work"), await note(me, "Deep", " Work / Luma/ "), await note(me, "Near", "Workshop")];
+  const [top, deep, near] = [await note(me, "Top", "Work"), await note(me, "Deep", " Work / Navi/ "), await note(me, "Near", "Workshop")];
   const gone = await note(me, "Gone", "Work/Old"), theirs = await note(other, "Theirs", "Work");
   await me.mutation(api.workspace.setTrashed, { type: "note", id: gone.id, trashed: true });
   await expect(me.mutation(api.notes.moveFolder, { from: "Work", to: "Work/Inner" })).rejects.toThrow("into itself");
   expect(await me.mutation(api.notes.moveFolder, { from: "Work", to: "Jobs/2026" })).toEqual({ moved: 3, more: false });
   const folder = async (who: typeof me, id: string) => (await who.query(api.notes.get, { id })).folder;
-  expect([await folder(me, top.id), await folder(me, deep.id), await folder(me, near.id), await folder(other, theirs.id)]).toEqual(["Jobs/2026", "Jobs/2026/Luma", "Workshop", "Work"]);
+  expect([await folder(me, top.id), await folder(me, deep.id), await folder(me, near.id), await folder(other, theirs.id)]).toEqual(["Jobs/2026", "Jobs/2026/Navi", "Workshop", "Work"]);
   expect((await me.query(api.notes.find, { trashed: true })).notes[0].folder).toBe("Jobs/2026/Old");
   expect((await me.query(api.notes.get, { id: top.id })).updatedAt).toBe(top.updatedAt); // filing a note is not editing it
   await me.mutation(api.notes.moveFolder, { from: "Jobs/2026", to: null });
-  expect([await folder(me, top.id), await folder(me, deep.id)]).toEqual([null, "Luma"]);
+  expect([await folder(me, top.id), await folder(me, deep.id)]).toEqual([null, "Navi"]);
 });
 test("a big folder moves in steps until nothing is left", async () => {
   const me = as("a");
@@ -74,11 +74,23 @@ test("odd file names are kept usable", async () => {
   expect(await add("a".repeat(199) + "😀.txt", "d")).toBe("a".repeat(199));
 });
 test("large eval notes are cleared in several calls, and nobody else's are touched", async () => {
-  const evals = db.withIdentity({ subject: "eval-1", issuer: "https://mcp.luma.invalid" }), me = as("a");
+  const evals = db.withIdentity({ subject: "eval-1", issuer: "https://mcp.navi.invalid" }), me = as("a");
   await note(me, "Mine");
   for (let i = 0; i < 12; i++) await note(evals, `N${i}`, undefined, "x".repeat(480_000));
   let calls = 0;
   while (await db.mutation(internal.maintenance.purgeEvals, { olderThanMs: -1000 })) calls++;
   expect(calls).toBeGreaterThan(1);
   expect((await db.run((ctx) => ctx.db.query("notes").collect())).map((n) => n.title)).toEqual(["Mine"]);
+});
+test("data saved when the app was called Luma moves to its owner's new id, and nobody else's does", async () => {
+  const before = db.withIdentity({ subject: "me", issuer: "https://mcp.luma.invalid" }), now = db.withIdentity({ subject: "me", issuer: "https://mcp.navi.invalid" }), other = as("b");
+  const ids: string[] = [];
+  for (let i = 0; i < 12; i++) ids.push((await note(before, `Old ${i}`, "Kept")).id);
+  const theirs = await note(other, "Theirs");
+  expect((await now.query(api.notes.find, {})).notes).toHaveLength(0);
+  while ((await db.mutation(internal.maintenance.renameOwners, {})) > 0);
+  expect((await now.query(api.notes.find, {})).notes.map((n) => n.id).sort()).toEqual(ids.sort());
+  expect((await now.query(api.notes.get, { id: ids[0] })).folder).toBe("Kept");
+  expect((await before.query(api.notes.find, {})).notes).toHaveLength(0);
+  expect((await other.query(api.notes.get, { id: theirs.id })).title).toBe("Theirs");
 });

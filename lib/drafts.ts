@@ -1,29 +1,31 @@
 import type { Note, NoteSummary } from "./view";
 
-/** Text that Luma has not confirmed as saved. It outlives the editor, a sign-out and a crash, and is sent again until it gets through. */
+/** Text that Navi has not confirmed as saved. It outlives the editor, a sign-out and a crash, and is sent again until it gets through. */
 export type Draft = { base: Note; title: string; body: string };
 /** `sent` marks texts that were sent without hearing back, so finding one of them saved is not a clash. */
 type Call = <T>(fn: string, args?: object) => Promise<T>;
 type Kept = Draft & { sent?: string[] };
 type Stored = Kept & { at: number };
 
-const PREFIX = "luma:unsaved:";
+const PREFIX = "navi:unsaved:";
 const mine = new Map<string, Kept>(), failed = new Set<string>(), watchers = new Set<() => void>(), locks = new Map<string, Promise<unknown>>();
 /** Notes open in an editor, which does its own saving. */
 export const editing = new Set<string>();
 
 const store = (kind: "localStorage" | "sessionStorage") => { try { return globalThis[kind] as Storage | undefined; } catch { return undefined; } };
-const lockOf = (id: string) => `luma:tab:${id}`;
+// Unsaved text kept under the app's old name. Its tab counts as gone, so it is recovered like any other.
+try { const s = store("localStorage"); for (const k of Object.keys(s ?? {})) if (k.startsWith("luma:unsaved:")) { s!.setItem(k.replace("luma", "navi"), s!.getItem(k)!); s!.removeItem(k); } } catch { /* full or blocked: it stays where it is */ }
+const lockOf = (id: string) => `navi:tab:${id}`;
 const random = () => Math.random().toString(36).slice(2);
 let tab = random();
 /** Gives this tab a name that no other open tab has, and holds a lock on it until the tab is gone, however it goes. */
 async function claim() {
   const session = store("sessionStorage"), locks = globalThis.navigator?.locks;
   const hold = (name: string) => new Promise<boolean>((done) => { void locks!.request(lockOf(name), { ifAvailable: true }, (lock) => { done(!!lock); return lock ? new Promise(() => {}) : undefined; }).catch(() => done(false)); });
-  const before = session?.getItem("luma:tab");
+  const before = session?.getItem("navi:tab");
   // A duplicated tab starts with a copy of the other one's name.
   if (before && (!locks || (await hold(before)))) tab = before; else if (locks) await hold(tab);
-  try { session?.setItem("luma:tab", tab); } catch { /* memory still works */ }
+  try { session?.setItem("navi:tab", tab); } catch { /* memory still works */ }
 }
 let claimed: Promise<void> | undefined;
 const ready = () => (claimed ??= claim());
@@ -33,7 +35,7 @@ function read(key: string): Stored | null { try { return JSON.parse(store("local
 /** Signing out in one tab discards the text in all of them. After that nothing more is kept here: the page is about to be left. */
 let ended = false;
 const enders = new Set<() => void>();
-const channel = typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel("luma:signed-out");
+const channel = typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel("navi:signed-out");
 if (channel) channel.onmessage = () => { end(false); enders.forEach((run) => run()); };
 /** A tab told to stop clears only its own: it may hear late, after someone signed in again and wrote more. */
 function end(all: boolean) { ended = true; mine.clear(); failed.clear(); for (const key of keys()) if (all || key.startsWith(keyOf(""))) store("localStorage")!.removeItem(key); changed(); }
