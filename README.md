@@ -17,6 +17,7 @@ pnpm navi:token web laptop   # prints a link that signs a browser in
 - Web app and Apple Calendar feed: [docs/web.md](docs/web.md)
 - Claude Code, Codex and other AI clients over MCP: [docs/mcp.md](docs/mcp.md), tested by [`pnpm evals`](docs/evals.md)
 - iPhone app: [docs/ios.md](docs/ios.md)
+- How it should look: [docs/design.md](docs/design.md)
 
 This was called Luma until December 2026. To move a checkout set up before then, run `pnpm navi:from-luma`, move the folder if you want to, then run `pnpm navi:install`. It makes a backup first and keeps your data, backups and signed-in devices. AI clients that start the MCP server from this folder must be [added again](docs/mcp.md) and restarted.
 
