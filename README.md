@@ -17,6 +17,7 @@ pnpm navi:token web laptop   # prints a link that signs a browser in
 - Web app and Apple Calendar feed: [docs/web.md](docs/web.md)
 - Claude Code, Codex and other AI clients over MCP: [docs/mcp.md](docs/mcp.md), tested by [`pnpm evals`](docs/evals.md)
 - iPhone app: [docs/ios.md](docs/ios.md)
+- Apple Watch app: [docs/watch.md](docs/watch.md)
 - Mac app: [docs/mac.md](docs/mac.md)
 - How it should look: [docs/design.md](docs/design.md)
 

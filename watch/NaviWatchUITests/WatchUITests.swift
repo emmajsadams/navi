@@ -1,0 +1,88 @@
+import XCTest
+
+final class WatchUITests: XCTestCase {
+    private var app: XCUIApplication!
+    override func setUp() { continueAfterFailure = false; app = XCUIApplication() }
+
+    @MainActor private func start(_ arguments: String...) {
+        app.launchArguments = arguments
+        app.launch()
+    }
+    @MainActor private func shot(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name; shot.lifetime = .keepAlways
+        add(shot)
+    }
+    @MainActor private func row(_ title: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch }
+
+    @MainActor func testMarkDoneAndUndo() {
+        start("-demo")
+        XCTAssertTrue(row("Send the invoice").waitForExistence(timeout: 30))
+        shot("1-today")
+        app.buttons["Complete Send the invoice"].tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row("Send the invoice").waitForNonExistence(timeout: 5))
+        shot("2-undo")
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(row("Send the invoice").waitForExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertTrue(row("Return library books").waitForExistence(timeout: 5))
+        shot("3-overdue")
+    }
+
+    // firstMatch: watchOS 26 lists a toolbar button several times, nested.
+    @MainActor func testAddATask() {
+        start("-demo")
+        XCTAssertTrue(app.buttons["Add task"].firstMatch.waitForExistence(timeout: 30))
+        app.buttons["Add task"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+        app.typeText("Buy stamps")
+        shot("4-add")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(row("Buy stamps").waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testAFailedChangeSaysSoAndKeepsTheTask() {
+        start("-demo", "-offline")
+        XCTAssertTrue(row("Send the invoice").waitForExistence(timeout: 30))
+        app.buttons["Complete Send the invoice"].tap()
+        XCTAssertTrue(app.staticTexts["That didn't work"].waitForExistence(timeout: 5))
+        shot("5-failed")
+        app.buttons["OK"].tap()
+        XCTAssertTrue(row("Send the invoice").waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testAFailedAddIsKept() {
+        start("-demo", "-offline")
+        XCTAssertTrue(app.buttons["Add task"].firstMatch.waitForExistence(timeout: 30))
+        app.buttons["Add task"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+        app.typeText("Buy stamps")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["That didn't work"].waitForExistence(timeout: 10))
+        app.buttons["OK"].tap()
+        XCTAssertTrue(row("May not have been added").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Try again"].exists)
+        shot("8-not-added")
+        app.buttons["Discard"].tap()
+        XCTAssertTrue(row("May not have been added").waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor func testWithoutAPhoneItExplainsHowToConnect() {
+        start()
+        XCTAssertTrue(app.staticTexts["Connect on your iPhone"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Can't reach your iPhone")).firstMatch.waitForExistence(timeout: 10))
+        shot("6-connect")
+    }
+
+    /// Scheduled by the watch itself: no iPhone is involved.
+    @MainActor func testAReminderGoesOff() {
+        start("-demo", "-reminder")
+        let system = XCUIApplication(bundleIdentifier: "com.apple.Carousel")
+        XCTAssertTrue(row("Stretch").waitForExistence(timeout: 30) || system.buttons["Allow"].exists)
+        if system.buttons["Allow"].waitForExistence(timeout: 5) { system.buttons["Allow"].tap() }
+        XCTAssertTrue(system.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Stretch")).firstMatch.waitForExistence(timeout: 130))
+        sleep(1) // the banner slides in
+        shot("7-reminder")
+    }
+}

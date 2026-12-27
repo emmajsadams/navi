@@ -73,6 +73,31 @@ jobs:
           path: ios/build/screenshots
           retention-days: 7
           if-no-files-found: warn
+  watch:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Signed to run locally, unlike the iPhone job: the complication reads the app's data through an app group, which needs a signature.
+      - name: Build and test in the watch simulator
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse | .[].value[] | select(.name | startswith("Apple Watch"))][0].udid')
+          xcrun simctl bootstatus "$id" -b
+          xcodebuild test -project ios/Navi.xcodeproj -scheme NaviWatch -destination "id=$id" -derivedDataPath ios/build -resultBundlePath ios/build/tests.xcresult | grep -E "error:|warning: .*swift|Test [Cc]ase|Executed|TEST|\*\*"
+      - name: Export screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path ios/build/tests.xcresult --output-path ios/build/screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: watch-screenshots-${{ github.sha }}
+          path: ios/build/screenshots
+          retention-days: 7
+          if-no-files-found: warn
   mac:
     runs-on: macos-26
     timeout-minutes: 30
