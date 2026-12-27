@@ -19,7 +19,8 @@ afterEach(() => rmSync(repo, { recursive: true, force: true }));
 test.each([
   ["the website, database and docs", ["app/page.tsx", "convex/tokens.ts", "docs/ios.md", "components/watch/clock.tsx"], []],
   ["the Mac app", ["mac/Navi/App.swift"], ["mac"]],
-  ["iPhone code the Mac app shares", ["ios/Navi/App/Store.swift"], ["ios", "mac"]],
+  ["iPhone code the Mac and Watch apps share", ["ios/Navi/Core/WatchMessages.swift"], ["ios", "watch", "mac"]],
+  ["the made-up data they share", ["ios/Navi/App/DemoAPI.swift"], ["ios", "watch", "mac"]],
   ["only the iPhone tests", ["ios/NaviUITests/NaviUITests.swift"], ["ios"]],
   ["the Watch app, which the iPhone app contains", ["watch/Shared/DueView.swift"], ["ios", "watch"]],
   ["the Xcode project that builds both", ["ios/Navi.xcodeproj/project.pbxproj"], ["ios", "watch"]],
@@ -31,7 +32,7 @@ test.each([
 ])("%s", (_, paths, expected) => { expect(needs(...paths)).toEqual(expected); });
 test("a file moved out of an app still counts as a change to it", () => {
   mkdirSync(join(repo, "docs")); renameSync(join(repo, "ios/Navi/Core/Moved.swift"), join(repo, "docs/Moved.swift")); commit();
-  expect(jobs()).toEqual(["ios", "mac"]);
+  expect(jobs()).toEqual(["ios", "watch", "mac"]);
 });
 test("every commit since the base counts, not only the last", () => {
   const base = git("rev-parse", "HEAD");

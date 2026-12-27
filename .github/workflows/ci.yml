@@ -76,7 +76,7 @@ jobs:
           xcrun simctl bootstatus "$id" -b
           xcodebuild test -project ios/Navi.xcodeproj -scheme Navi -destination "id=$id" -derivedDataPath ios/build -resultBundlePath ios/build/tests.xcresult CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning: .*swift|Test [Cc]ase|Executed|TEST|\*\*"
       - name: Build for a real device
-        if: always()
+        if: ${{ !cancelled() }}
         run: xcodebuild build -quiet -project ios/Navi.xcodeproj -scheme Navi -configuration Release -destination generic/platform=iOS -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO
       - name: Export screenshots
         if: always()
@@ -130,7 +130,7 @@ jobs:
           xcodebuild -version
           xcodebuild test -project mac/Navi.xcodeproj -scheme Navi -destination platform=macOS -derivedDataPath mac/build -resultBundlePath mac/build/tests.xcresult | grep -E "error:|warning: .*swift|Test [Cc]ase|Executed|TEST|\*\*"
       - name: Build the version people run
-        if: always()
+        if: ${{ !cancelled() }}
         run: xcodebuild build -quiet -project mac/Navi.xcodeproj -scheme Navi -configuration Release -destination generic/platform=macOS -derivedDataPath mac/build
       - name: Export screenshots
         if: always()
