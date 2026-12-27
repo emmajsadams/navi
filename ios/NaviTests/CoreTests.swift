@@ -1,9 +1,21 @@
+import UIKit
 import XCTest
 @testable import Navi
 
 final class CoreTests: XCTestCase {
     private let secret = "navi_" + String(repeating: "a", count: 43)
     private let utc = TimeZone(identifier: "UTC")!
+
+    /// Xcode reads a colour component written as "1" as 1 of 255, which made every button invisible.
+    @MainActor func testTheAccentColorCanBeSeen() throws {
+        let color = try XCTUnwrap(UIColor(named: "AccentColor"))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            var blue: CGFloat = 0, alpha: CGFloat = 0
+            color.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(nil, green: nil, blue: &blue, alpha: &alpha)
+            XCTAssertEqual(alpha, 1)
+            XCTAssertGreaterThan(blue, 0.8)
+        }
+    }
 
     func testPairingLink() {
         let good = Connection(link: URL(string: "navi://connect?url=https%3A%2F%2Fmac.example.ts.net%3A8447%2Fmcp&token=\(secret)")!)

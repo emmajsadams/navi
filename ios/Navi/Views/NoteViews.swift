@@ -1,16 +1,23 @@
 import SwiftUI
 
+/// List and note side by side when there is room, as on an open iPhone Duo; one at a time otherwise.
+/// What is open and being edited is kept here, above both, because the columns are rebuilt when the phone folds.
 struct NotesView: View {
     @Environment(Store.self) private var store
+    @Environment(\.horizontalSizeClass) private var width
     @State private var search = ""
-    @State private var adding = false
+    @State private var openID: String?
+    @State private var opened: NoteSummary? // stays after closing, so the note is still there while it slides away
+    @State private var note: Note?
+    @State private var editor: Editor?
+    private struct Editor: Identifiable { let id = UUID(); var note: Note? }
 
     var body: some View {
-        NavigationStack {
-            List {
+        Columns(open: $openID) { selection in
+            List(selection: selection) {
                 if let problem = store.notesProblem { Label(problem, systemImage: "wifi.exclamationmark").font(.footnote) }
                 ForEach(store.notes) { note in
-                    NavigationLink(value: note) {
+                    NavigationLink(value: note.id) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(note.title).font(.headline)
                             if let preview = note.preview, !preview.isEmpty { Text(preview.replacingOccurrences(of: "\n", with: " ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
@@ -26,25 +33,32 @@ struct NotesView: View {
                 }
             }
             .navigationTitle("Notes")
-            .navigationDestination(for: NoteSummary.self) { NoteView(summary: $0) }
-            .searchable(text: $search, prompt: "Search notes")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: width == .regular ? .always : .automatic), prompt: "Search notes")
             .task(id: search) {
                 if !search.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
                 if !Task.isCancelled { await store.loadNotes(matching: search) }
             }
             .refreshable { await store.loadNotes(matching: search) }
-            .toolbar { Button("Add note", systemImage: "plus") { adding = true } }
-            .sheet(isPresented: $adding) { NoteEditor(note: nil) { _ in } }
+            .toolbar { Button("Add note", systemImage: "plus") { editor = Editor() } }
+        } detail: { id in
+            if let opened, opened.id == id { NoteView(summary: opened, note: $note) { editor = Editor(note: $0) }.id(opened.id) }
+            else { ContentUnavailableView("No note open", systemImage: "note.text", description: Text("Choose one from the list.")) }
         }
+        .onChange(of: openID) { _, id in
+            guard let id, id != opened?.id else { return }
+            opened = store.notes.first { $0.id == id }
+            note = nil
+        }
+        .sheet(item: $editor) { NoteEditor(note: $0.note) { note = $0 } }
     }
 }
 
 private struct NoteView: View {
     @Environment(Store.self) private var store
     let summary: NoteSummary
-    @State private var note: Note?
+    @Binding var note: Note?
+    let edit: (Note) -> Void
     @State private var problem: String?
-    @State private var editing = false
 
     var body: some View {
         ScrollView {
@@ -53,12 +67,19 @@ private struct NoteView: View {
             else { ProgressView().padding(.top, 60) }
         }
         .navigationTitle(note?.title ?? summary.title)
-        .toolbar { Button("Edit") { editing = true }.disabled(note == nil) }
-        .sheet(isPresented: $editing) { NoteEditor(note: note) { note = $0 } }
-        .task(load).refreshable(action: load)
+        .toolbar { Button("Edit") { if let note { edit(note) } }.disabled(note == nil) }
+        .task { await load() }.refreshable { await load(asked: true) }
     }
-    @Sendable private func load() async {
-        do { note = try await store.note(summary.id); problem = nil } catch is CancellationError {} catch { if note == nil { problem = error.localizedDescription } else { store.failure = error.localizedDescription } }
+    /// Also runs on coming back to this screen and when the phone folds. Failing then is reported only if there is nothing to show.
+    private func load(asked: Bool = false) async {
+        do {
+            let latest = try await store.note(summary.id)
+            guard !Task.isCancelled else { return } // another note may be open by now
+            if latest.version >= note?.version ?? 0 { note = latest } // or it was saved while this was loading
+            problem = nil
+        } catch is CancellationError {} catch {
+            if note == nil { problem = error.localizedDescription } else if asked { store.failure = error.localizedDescription }
+        }
     }
 }
 

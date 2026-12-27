@@ -21,10 +21,16 @@ final class NaviUITests: XCTestCase {
         let title = app.descendants(matching: .any)["title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.tap(); title.typeText("Buy stamps")
-        app.switches["Remind me"].switches.firstMatch.tap()
+        // Typing scrolls the form, and a tap while it moves only stops it.
+        let remind = app.switches["Remind me"].switches.firstMatch
+        remind.tap()
+        if !app.staticTexts["When"].waitForExistence(timeout: 3) { remind.tap() }
+        XCTAssertTrue(app.staticTexts["When"].waitForExistence(timeout: 5), "The reminder is on")
         shot("2-new-task")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Buy stamps"].waitForExistence(timeout: 5))
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Buy stamps,")).firstMatch
+        XCTAssertNotNil(row.label.range(of: #"\d:00"#, options: .regularExpression), "The reminder was saved: \(row.label)")
 
         app.buttons["Complete Buy stamps"].tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
@@ -33,7 +39,7 @@ final class NaviUITests: XCTestCase {
         app.buttons["Undo"].tap()
         XCTAssertTrue(app.staticTexts["Buy stamps"].waitForExistence(timeout: 5))
 
-        app.tabBars.buttons["Tasks"].tap()
+        tab("Tasks").tap()
         XCTAssertTrue(app.staticTexts["Studio"].waitForExistence(timeout: 5))
         shot("4-projects")
         app.staticTexts["Studio"].tap()
@@ -42,13 +48,13 @@ final class NaviUITests: XCTestCase {
 
     @MainActor func testNotesAndSettings() {
         start("-demo")
-        app.tabBars.buttons["Notes"].tap()
+        tab("Notes").tap()
         XCTAssertTrue(app.staticTexts["Trip ideas"].waitForExistence(timeout: 20))
         shot("5-notes")
         app.staticTexts["Trip ideas"].tap()
         XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
         shot("6-note")
-        app.tabBars.buttons["Settings"].tap()
+        tab("Settings").tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Sample data")).firstMatch.waitForExistence(timeout: 5))
         shot("7-settings")
     }
@@ -74,6 +80,34 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Send the invoice"].exists)
     }
 
+    /// Coming back to a note, or folding the phone, loads it again. That failing is not something the person did.
+    @MainActor func testAnOpenNoteStaysQuietWhenNaviCannotBeReached() throws {
+        start("-demo", "-lose-connection")
+        tab("Notes").tap()
+        XCTAssertTrue(app.staticTexts["Trip ideas"].waitForExistence(timeout: 20))
+        app.staticTexts["Trip ideas"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
+        tab("Tasks").tap()
+        tab("Notes").tap()
+        let alert = app.alerts["That didn't work"]
+        XCTAssertFalse(alert.waitForExistence(timeout: 3), "after changing tabs")
+        XCTAssertTrue(app.staticTexts["Lighthouse walk"].exists)
+
+        app.buttons["Edit"].tap()
+        let text = app.textViews["Note text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap(); text.typeText("Saved anyway ")
+        typed("Saved anyway", in: text)
+        if (try? fold(to: 180)) != nil { try fold(to: 0) } // where it can
+        app.buttons["Save"].tap()
+        XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(alert.waitForExistence(timeout: 3), "after a save that worked")
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.95)))
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), "Pulling to refresh was asked for, so it says why it failed")
+        alert.buttons["OK"].tap()
+    }
+
     /// Tapping a notification goes through the same gate, and cannot be done from here.
     @MainActor func testNothingInterruptsAnOpenEditor() {
         start("-demo")
@@ -94,6 +128,121 @@ final class NaviUITests: XCTestCase {
         app.buttons["Discard"].firstMatch.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         question.buttons["Cancel"].tap()
+    }
+
+    /// Runs only on a phone that folds, such as iPhone Duo.
+    @MainActor func testFoldingKeepsYourPlaceAndWhatYouTyped() throws {
+        try fold(to: 180)
+        start("-demo")
+        tab("Notes").tap()
+        XCTAssertTrue(app.staticTexts["Trip ideas"].waitForExistence(timeout: 20))
+        app.staticTexts["Trip ideas"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Add note"].isHittable, "The list stays beside the note")
+        shot("duo-1-note-open")
+        try fold(to: 110); shot("duo-2-note-half-folded")
+        try fold(to: 0)
+        XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5), "The note is still open")
+        XCTAssertFalse(app.buttons["Add note"].isHittable, "Only the note fits")
+        shot("duo-3-note-closed")
+        goBack()
+        XCTAssertTrue(app.staticTexts["Paint colors"].waitForExistence(timeout: 5), "There is a way back to the list")
+        XCTAssertTrue(app.buttons["Add note"].isHittable)
+        shot("duo-3b-list-closed")
+        // Folding while a note is open used to lose the back button now and then, so once is not enough.
+        for _ in 1...4 {
+            try fold(to: 180)
+            app.staticTexts["Trip ideas"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
+            try fold(to: 0)
+            goBack()
+            XCTAssertTrue(app.staticTexts["Paint colors"].waitForExistence(timeout: 5))
+        }
+        app.staticTexts["Trip ideas"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
+
+        app.buttons["Edit"].tap()
+        let text = app.textViews["Note text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap(); text.typeText("Typed while folding ")
+        typed("Typed while folding", in: text)
+        try fold(to: 180)
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        XCTAssertTrue((text.value as? String ?? "").contains("Typed while folding"))
+        shot("duo-4-editing-open")
+        try fold(to: 0)
+        XCTAssertTrue((text.value as? String ?? "").contains("Typed while folding"))
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Typed while folding")).firstMatch.waitForExistence(timeout: 5))
+
+        try fold(to: 180)
+        tab("Tasks").tap()
+        XCTAssertTrue(app.staticTexts["Studio"].waitForExistence(timeout: 5))
+        app.staticTexts["Studio"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Send the invoice"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "Add task").count, 1)
+        shot("duo-5-tasks-open")
+        app.buttons["Add task"].tap()
+        let title = app.descendants(matching: .any)["title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap(); title.typeText("Buy stamps")
+        typed("Buy stamps", in: title) // a slow simulator can still be typing, which is not text lost by folding
+        try fold(to: 0)
+        XCTAssertEqual(title.value as? String, "Buy stamps")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Buy stamps"].waitForExistence(timeout: 5), "Added to the project that was open")
+        shot("duo-6-tasks-closed")
+        goBack()
+        XCTAssertTrue(app.staticTexts["Errands"].waitForExistence(timeout: 5), "There is a way back to the projects")
+        tab("Today").tap(); shot("duo-7-today-closed")
+        try fold(to: 180); shot("duo-8-today-open")
+    }
+    /// Search has to fit in the narrow list beside what is open.
+    @MainActor func testSearchFitsWhenTheDuoIsOpen() throws {
+        try fold(to: 180)
+        defer { try? fold(to: 0) }
+        start("-demo")
+        for (place, words, found) in [("Notes", "ferns", "No Results"), ("Tasks", "stars", "No Results"), ("Notes", "Sage", "Paint colors")] {
+            tab(place).tap()
+            let field = app.searchFields.firstMatch
+            if !field.waitForExistence(timeout: 5) { app.buttons["Search"].firstMatch.tap() }
+            XCTAssertTrue(field.waitForExistence(timeout: 5), place)
+            shot("duo-search-\(place)")
+            XCTAssertGreaterThanOrEqual(field.frame.minX, 0, place)
+            XCTAssertTrue(field.isHittable, place)
+            field.tap()
+            if place == "Notes", let old = field.value as? String, old == "ferns" { app.buttons["Clear text"].firstMatch.tap() }
+            field.typeText(words)
+            typed(words, in: field)
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", found)).firstMatch.waitForExistence(timeout: 5), words)
+        }
+        app.staticTexts["Paint colors"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Sage for the kitchen")).firstMatch.waitForExistence(timeout: 5))
+        shot("duo-search-open-note")
+        try fold(to: 0)
+        goBack()
+        XCTAssertTrue(app.staticTexts["Paint colors"].waitForExistence(timeout: 5), "Back to what was found")
+        shot("duo-search-closed")
+    }
+    /// In degrees; 180 is open. By name, because older versions of Xcode that also build this don't have the hinge.
+    @MainActor private func fold(to angle: Double) throws {
+        let device = XCUIDevice.shared
+        guard device.responds(to: NSSelectorFromString("hinge")), let hinge = device.value(forKey: "hinge") as? NSObject else { throw XCTSkip("This phone does not fold") }
+        hinge.setValue(angle * .pi / 180, forKey: "angle") // it takes radians
+        Thread.sleep(forTimeInterval: 2) // the screens change over
+    }
+    @MainActor private func typed(_ words: String, in field: XCUIElement) {
+        let arrived = expectation(for: NSPredicate(format: "value CONTAINS %@", words), evaluatedWith: field)
+        wait(for: [arrived], timeout: 15)
+    }
+    @MainActor private func goBack() {
+        let back = app.buttons["BackButton"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "There is a back button")
+        back.tap()
+    }
+    @MainActor private func tab(_ name: String) -> XCUIElement {
+        let bar = app.tabBars.buttons[name].firstMatch
+        return bar.waitForExistence(timeout: 5) ? bar : app.buttons[name].firstMatch
     }
 
     @MainActor func testUnpairedPhoneExplainsHowToConnect() {
