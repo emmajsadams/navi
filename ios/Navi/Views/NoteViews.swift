@@ -44,7 +44,7 @@ struct NotesView: View {
             .toolbar { Button("Add note", systemImage: "plus") { editor = Editor() } }
         } detail: { id in
             if let opened, opened.id == id { NoteView(summary: opened, note: $note) { editor = Editor(note: $0) }.id(opened.id) }
-            else { ContentUnavailableView("No note open", systemImage: "note.text", description: Text("Choose one from the list.").quiet) }
+            else { ContentUnavailableView("No note open", systemImage: "note.text", description: Text("Choose one from the list.").quiet).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(.background)) }
         }
         .onChange(of: openID) { _, id in
             guard let id, id != opened?.id else { return }
