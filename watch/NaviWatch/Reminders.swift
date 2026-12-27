@@ -35,11 +35,12 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     func settle() async { await running?.value }
 
     private func run(_ snapshot: WatchSnapshot) async {
-        guard snapshot.isConnected else { center.removeAllPendingNotificationRequests(); center.removeAllDeliveredNotifications(); return }
+        // The demo sends reminders only when a test wants them. Otherwise one could go off later and cover another test.
+        let isWanted = !WatchStore.shared.isDemo || CommandLine.arguments.contains("-reminder")
+        guard snapshot.isConnected, isWanted else { center.removeAllPendingNotificationRequests(); center.removeAllDeliveredNotifications(); return }
         let plan = ReminderPlan(tasks: snapshot.tasks, known: [], now: Date())
-        // The demo asks only when a test wants reminders, so the question isn't in the way of the others.
         // Never from the background, where nobody sees the question. Opening the app asks.
-        let mayAsk = WKApplication.shared().applicationState == .active && (!WatchStore.shared.isDemo || CommandLine.arguments.contains("-reminder"))
+        let mayAsk = WKApplication.shared().applicationState == .active
         if mayAsk, !plan.upcoming.isEmpty { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
         let wanted = Set(plan.upcoming.map { Self.prefix + $0.id })
         func isOutdated(_ request: UNNotificationRequest) -> Bool { (request.content.userInfo["keys"] as? [String]).map { !plan.isCurrent($0) } ?? false }

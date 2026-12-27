@@ -30,10 +30,11 @@ final class WatchUITests: XCTestCase {
         shot("3-overdue")
     }
 
+    // firstMatch: watchOS 26 lists a toolbar button several times, nested.
     @MainActor func testAddATask() {
         start("-demo")
-        XCTAssertTrue(app.buttons["Add task"].waitForExistence(timeout: 30))
-        app.buttons["Add task"].tap()
+        XCTAssertTrue(app.buttons["Add task"].firstMatch.waitForExistence(timeout: 30))
+        app.buttons["Add task"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
         app.typeText("Buy stamps")
         shot("4-add")
@@ -53,8 +54,8 @@ final class WatchUITests: XCTestCase {
 
     @MainActor func testAFailedAddIsKept() {
         start("-demo", "-offline")
-        XCTAssertTrue(app.buttons["Add task"].waitForExistence(timeout: 30))
-        app.buttons["Add task"].tap()
+        XCTAssertTrue(app.buttons["Add task"].firstMatch.waitForExistence(timeout: 30))
+        app.buttons["Add task"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
         app.typeText("Buy stamps")
         app.buttons["Done"].firstMatch.tap()
