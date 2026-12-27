@@ -9,6 +9,9 @@ import schema from "../../convex/schema";
 import { sha256 } from "../../lib/token";
 import { fakeIssuer } from "../support/issuer";
 
+// Next.js keeps the cookies of the current request to itself.
+const sent = vi.hoisted(() => ({ cookie: "" }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => { const found = sent.cookie.split("; ").find((c) => c.startsWith(`${name}=`)); return found && { name, value: decodeURIComponent(found.slice(name.length + 1)) }; } }) }));
 const modules = import.meta.glob("../../convex/**/*.ts");
 const ISSUER = "https://accounts.test";
 let db: ReturnType<typeof convexTest>, idp: Awaited<ReturnType<typeof fakeIssuer>>;
@@ -116,7 +119,7 @@ test("the database itself accepts only identities Navi signed", async () => {
 });
 
 // The web app's side.
-const at = (path: string, cookie = "") => new Request(`https://navi.test${path}`, { headers: { host: "navi.test", "x-forwarded-proto": "https", ...(cookie && { cookie }) } });
+const at = (path: string, cookie = "") => { sent.cookie = cookie; return new Request(`https://navi.test${path}`, { headers: { host: "navi.test", "x-forwarded-proto": "https" } }); };
 const cookiesOf = (r: Response) => r.headers.getSetCookie();
 test("/api/mcp passes a connector's token on, and points to its own address", async () => {
   const backend = vi.fn(async (_url: string, _init: RequestInit) => new Response("{}", { status: 401, headers: { "www-authenticate": 'Bearer resource_metadata="https://db.test/x"' } }));

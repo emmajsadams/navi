@@ -159,8 +159,11 @@ test("trying one backup after another does not bring back what was revoked befor
 });
 test("a damaged list of revocations stops a restore before anything changes", async () => {
   const { db, steps } = database(now());
-  writeFileSync(join(db.dir, "revoked.json"), "{");
-  await expect(restoreBackup(older(), steps)).rejects.toThrow(/revoked\.json[^]*Nothing was changed/);
+  for (const bad of ["{", '{"h-lost":"x"}']) {
+    writeFileSync(join(db.dir, "revoked.json"), bad);
+    await expect(restoreBackup(older(), steps), bad).rejects.toThrow(/revoked\.json[^]*Nothing was changed/);
+  }
+  await expect(restoreBackup(older(), { ...steps, save: async () => { throw new Error("offline"); } })).rejects.toThrow(/offline[^]*Nothing was changed/);
   expect(db.done).not.toContain("replace");
 });
 test("stopping a restore partway leaves no copy of the data in the temporary folder", async () => {
@@ -170,14 +173,14 @@ test("stopping a restore partway leaves no copy of the data in the temporary fol
       let n = 0; const save = async () => { const to = ${JSON.stringify(dir)} + "/navi-" + n++ + ".zip"; copyFileSync(${JSON.stringify(current)}, to); return to; };
       restoreBackup(${JSON.stringify(wanted)}, { save, say: () => {}, replace: () => { console.log("importing " + readdirSync(process.env.TMPDIR).filter((f) => f.startsWith("navi-")).length); return new Promise(() => setInterval(() => {}, 1000)); } });`;
     const file = join(dir, "stop.mts"); writeFileSync(file, script);
-    for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"] as const) {
       const child = spawn(process.execPath, ["--import", "tsx", file], { cwd: process.cwd(), env: { ...process.env, TMPDIR: temp }, stdio: ["ignore", "pipe", "pipe"] });
       let said = ""; child.stderr.on("data", (d) => { said += d; });
       const ended = new Promise<number | null>((done) => child.on("exit", (code) => done(code)));
       expect(String(await new Promise((done) => child.stdout.once("data", done))), signal).toContain("importing 1");
       child.kill(signal);
-      expect(await ended, signal).toBe(signal === "SIGINT" ? 130 : 143);
-      expect(said, signal).toMatch(/What was there before is in .*\.zip/);
+      expect(await ended, signal).toBe({ SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }[signal]);
+      expect(said, signal).toMatch(/may still be importing.*What was there before is in .*\.zip/);
       expect(readdirSync(temp).filter((f) => f.startsWith("navi-")), signal).toEqual([]);
     }
   } finally { rmSync(temp, { recursive: true }); rmSync(dir, { recursive: true }); }

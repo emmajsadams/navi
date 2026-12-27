@@ -85,40 +85,40 @@ function revokeIn(path: string, rows: Revoked[], work: string) {
 /** Everything ever seen revoked, kept next to the backups. An older backup may not have these rows at all, so after restoring it the database no longer knows. */
 function revocations(safety: string) {
   const file = join(dirname(safety), "revoked.json"), all = new Map<string, number>();
-  try { if (existsSync(file)) for (const [hash, at] of Object.entries(JSON.parse(readFileSync(file, "utf8")) as Record<string, number>)) all.set(hash, at); }
-  catch { throw new Error(`Could not read ${file}, which lists what was revoked. Nothing was changed.`); }
+  try { if (existsSync(file)) for (const [hash, at] of Object.entries(JSON.parse(readFileSync(file, "utf8")) as Record<string, number>)) { if (!Number.isFinite(at)) throw new Error("not a time"); all.set(hash, at); } }
+  catch { throw new Error(`Could not read ${file}, which lists what was revoked.`); }
   for (const { hash, revokedAt } of secrets(readBackup(safety))) if (revokedAt !== undefined) all.set(hash, revokedAt);
   writeFileSync(`${file}.new`, JSON.stringify(Object.fromEntries(all)), { mode: 0o600 });
   renameSync(`${file}.new`, file);
   return all;
 }
+const STOPS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 type Steps = { save: () => Promise<string>; replace: (path: string) => Promise<unknown>; say: (line: string) => void };
 /** Replaces everything with a backup, and checks the result. Whatever was revoked before the restore stays revoked. */
 export async function restoreBackup(path: string, { save, replace, say }: Steps) {
   const work = mkdtempSync(join(tmpdir(), "navi-restore-"));
-  let way = "Nothing was changed.";
+  let way = "Nothing was changed.", started = false;
   const clean = () => rmSync(work, { recursive: true, force: true });
   // Being stopped skips `finally`, and the folder can hold a full copy of the data.
-  const stop = (signal: NodeJS.Signals) => { clean(); console.error(`Stopped. ${way}`); process.exit(signal === "SIGINT" ? 130 : 143); };
-  process.once("SIGINT", stop).once("SIGTERM", stop);
+  const stop = (signal: NodeJS.Signals) => { clean(); console.error(`Stopped. ${started ? "The database may still be importing, so check it before trying again. " : ""}${way}`); process.exit({ SIGHUP: 129, SIGINT: 130 }[signal as string] ?? 143); };
+  for (const signal of STOPS) process.once(signal, stop);
   try {
     const wanted = readBackup(path);
-    if (!wanted.tables.has("tasks")) throw new Error("That is not a Navi backup. Nothing was changed.");
-    if (wanted.absent || wanted.damaged) throw new Error(`That backup is not complete: ${wanted.absent} stored files have no contents and ${wanted.damaged} are damaged. Nothing was changed.`);
+    if (!wanted.tables.has("tasks")) throw new Error("That is not a Navi backup.");
+    if (wanted.absent || wanted.damaged) throw new Error(`That backup is not complete: ${wanted.absent} stored files have no contents and ${wanted.damaged} are damaged.`);
     const safety = await save();
     say(`Backed up what was there to ${safety}`);
     const revoked = revocations(safety);
     const rows = secrets(wanted).flatMap(({ hash, revokedAt }) => (revokedAt === undefined && revoked.has(hash) ? [{ hash, revokedAt: revoked.get(hash)! }] : []));
+    const sent = rows.length ? revokeIn(path, rows, work) : path;
+    started = true;
     way = `What was there before is in ${safety}`;
-    try {
-      const sent = rows.length ? revokeIn(path, rows, work) : path;
-      await replace(sent);
-      const found = differences(readBackup(sent), readBackup(await save()));
-      if (found.length) throw new Error(`Restored, but not everything matches:\n  ${found.join("\n  ")}`);
-      return { revoked: rows.length };
-    } catch (cause) {
-      const error = cause as Error & { stderr?: string | Buffer };
-      throw new Error(`${String(error.stderr ?? "").trim() || error.message}\nThe restore did not finish, or could not be checked. ${way}`, { cause });
-    }
-  } finally { process.off("SIGINT", stop).off("SIGTERM", stop); clean(); }
+    await replace(sent);
+    const found = differences(readBackup(sent), readBackup(await save()));
+    if (found.length) throw new Error(`Restored, but not everything matches:\n  ${found.join("\n  ")}`);
+    return { revoked: rows.length };
+  } catch (cause) {
+    const error = cause as Error & { stderr?: string | Buffer };
+    throw new Error(`${String(error.stderr ?? "").trim() || error.message}\n${started ? "The restore did not finish, or could not be checked. " : ""}${way}`, { cause });
+  } finally { for (const signal of STOPS) process.off(signal, stop); clean(); }
 }

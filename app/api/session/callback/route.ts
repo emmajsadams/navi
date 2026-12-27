@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import { SESSION, OLD_SESSION, setupAvailable, siteUrl, TOKEN } from "../../../../lib/setup";
 import { endpoints, PENDING, publicOrigin, signInSettings } from "../../../../lib/sign-in";
 
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
     return answer;
   };
   if (!settings || !setupAvailable()) return go("/sign-in?problem=off");
-  const [state, verifier, timeZone] = (new NextRequest(request).cookies.get(PENDING)?.value ?? "").split("~"), code = asked.get("code");
+  const [state, verifier, timeZone] = ((await cookies()).get(PENDING)?.value ?? "").split("~"), code = asked.get("code");
   if (!state || asked.get("state") !== state || (asked.get("iss") ?? settings.issuer) !== settings.issuer) return go("/sign-in?problem=expired");
   if (!code) return go("/sign-in?problem=cancelled");
   try {
