@@ -1,0 +1,43 @@
+# How upgrades get merged: docs/dependencies.md
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "03:00"
+      timezone: America/Los_Angeles
+    # Bad releases are usually found and pulled within days, so let others go first.
+    # Security fixes skip this wait.
+    cooldown:
+      default-days: 7
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      minor-and-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # Held back until Next.js's lint plugins support them; see "Toolchain notes" in the README.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    # A different day, so the two weekly pull requests don't hold each other up.
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: "03:00"
+      timezone: America/Los_Angeles
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]

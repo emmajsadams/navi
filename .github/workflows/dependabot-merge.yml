@@ -1,0 +1,56 @@
+# Merges Dependabot's minor and patch upgrades once the required checks pass. See docs/dependencies.md.
+# These jobs hold a token that can write, so they must never check out or run code from a pull request.
+name: Merge Dependabot upgrades
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  enable:
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'emmajsadams/navi'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # Fails if anyone but Dependabot has added a commit.
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        id: upgrade
+      - name: Merge when the required checks pass
+        if: contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.upgrade.outputs.update-type)
+        run: gh pr merge "$PR_URL" --auto --squash --match-head-commit "$HEAD_SHA"
+
+  # main only accepts branches that are up to date, and Dependabot only rebases on conflicts.
+  # Updates one waiting pull request at a time, because each merge makes the others out of date.
+  refresh:
+    if: github.event_name != 'pull_request_target' && github.repository == 'emmajsadams/navi'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: refresh-dependabot
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Update the oldest waiting upgrade and test it again
+        run: |
+          set -euo pipefail
+          next=$(gh pr list --author 'app/dependabot' --base main --state open --json number,headRefName,mergeStateStatus,autoMergeRequest \
+            --jq '[.[] | select(.autoMergeRequest != null and .mergeStateStatus == "BEHIND")] | sort_by(.number) | .[0] // empty | "\(.number) \(.headRefName)"')
+          if [ -z "$next" ]; then echo "Nothing is waiting."; exit 0; fi
+          read -r number branch <<< "$next"
+          gh pr update-branch "$number"
+          # A push made with this token doesn't start CI, so start it by hand.
+          gh workflow run ci.yml --ref "$branch"

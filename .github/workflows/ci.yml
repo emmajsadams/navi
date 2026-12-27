@@ -3,6 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # lets dependabot-merge.yml test a branch it has updated
 permissions:
   contents: read
 concurrency:
