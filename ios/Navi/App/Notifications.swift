@@ -18,8 +18,12 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func status() async -> UNAuthorizationStatus { await center.notificationSettings().authorizationStatus }
-    func requestAccess() async { _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge]) }
-    private func allowed() async -> Bool { [.authorized, .provisional, .ephemeral].contains(await status()) }
+    func requestAccess() async { if !Store.shared.isDemo { _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge]) } }
+    /// Never for sample data: its reminders would replace the real ones.
+    private func allowed() async -> Bool {
+        if Store.shared.isDemo { return false }
+        return ![.denied, .notDetermined].contains(await status())
+    }
 
     private var queue: Task<Int, Never>?
     private var latest: [NaviTask]?

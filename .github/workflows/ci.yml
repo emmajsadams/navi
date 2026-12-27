@@ -98,6 +98,31 @@ jobs:
           path: ios/build/screenshots
           retention-days: 7
           if-no-files-found: warn
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test the Mac app
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild test -project mac/Navi.xcodeproj -scheme Navi -destination platform=macOS -derivedDataPath mac/build -resultBundlePath mac/build/tests.xcresult | grep -E "error:|warning: .*swift|Test [Cc]ase|Executed|TEST|\*\*"
+      - name: Build the version people run
+        if: always()
+        run: xcodebuild build -quiet -project mac/Navi.xcodeproj -scheme Navi -configuration Release -destination generic/platform=macOS -derivedDataPath mac/build
+      - name: Export screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path mac/build/tests.xcresult --output-path mac/build/screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-screenshots-${{ github.sha }}
+          path: mac/build/screenshots
+          retention-days: 7
+          if-no-files-found: warn
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20

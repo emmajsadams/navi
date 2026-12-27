@@ -26,6 +26,8 @@ evals/results/
 # iOS
 ios/Config/Local.xcconfig
 ios/build/
+mac/Config/Local.xcconfig
+mac/build/
 xcuserdata/
 *.xcresult
 .luma/
