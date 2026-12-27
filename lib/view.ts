@@ -69,4 +69,3 @@ export function layoutDay(events: Shown[], day: string): Placed[] {
   return out;
 }
 /** 0 new, 0.5 full. Good to a few hours, which is plenty for a small picture. */
-export const moonPhase = (now = new Date()) => { const p = ((now.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86_400_000 / 29.530588853) % 1; return p < 0 ? p + 1 : p; };

@@ -1,5 +1,5 @@
 "use client";
-import { Bell, CalendarDays, CornerDownRight, Folder, Plus, Repeat, Search, Trash2 } from "lucide-react";
+import { Bell, CalendarDays, CornerDownRight, Flag, Folder, Plus, Repeat, Search, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { addDays, daysBetween, moveDays } from "../lib/calendar";
 import { parseQuickAdd } from "../lib/quick-add";
@@ -37,7 +37,7 @@ export function QuickAdd({ project, day }: { project?: string; day?: string }) {
       {task.remindAt && <span><Bell size={13} />{reminderLabel(task.remindAt, task.dueDate ?? null, today)}{task.remindAt <= localStamp() && " (already passed)"}</span>}
       {task.recurrence && <span><Repeat size={13} />{repeatLabel(task.recurrence)}</span>}
       {task.project && <span><Folder size={13} />{task.project}</span>}
-      {task.priority && <span className={`p${task.priority}`}>{PRIORITY[task.priority]} priority</span>}
+      {task.priority && <span><Flag size={13} />{PRIORITY[task.priority]} priority</span>}
       {!task.title && <span>Type what needs doing</span>}
     </p>}
   </form>;
@@ -48,10 +48,11 @@ export function TaskRow({ task, hideDue = false }: { task: Task; hideDue?: boole
   const [working, setWorking] = useState(false);
   const parent = task.parentId && data?.tasks.find((t) => t.id === task.parentId);
   return <li className={working ? "task working" : "task"}>
-    <button className={`check p${task.priority}`} aria-label={`Complete ${task.title}`} disabled={working} onClick={async () => { setWorking(true); await complete(task); setWorking(false); }} />
+    <button className={task.dueDate && task.dueDate < today ? "check late" : "check"} aria-label={`Complete ${task.title}`} disabled={working} onClick={async () => { setWorking(true); await complete(task); setWorking(false); }} />
     <button className="task-main" onClick={() => openTask(task)}>
       <span className="task-title">{task.title}</span>
       <span className="meta">
+        {task.priority < 4 && <span><Flag size={13} />{PRIORITY[task.priority]}</span>}
         {!hideDue && task.dueDate && <span className={task.dueDate < today ? "late" : ""}><CalendarDays size={13} />{dayLabel(task.dueDate, today)}</span>}
         {task.remindAt && <span><Bell size={13} />{reminderLabel(task.remindAt, task.dueDate, today)}</span>}
         {task.recurrence && <span><Repeat size={13} />{repeatLabel(task.recurrence)}</span>}

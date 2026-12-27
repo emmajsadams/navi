@@ -468,6 +468,26 @@ test("the bundled fonts load", async ({ page }) => {
   for (const weight of [400, 500, 700]) expect(await load("--font-text", weight)).toEqual(["Zen Kaku Gothic New loaded", "Zen Kaku Gothic New loaded"]);
   expect(await load("--font-code", 400)).toEqual(["M PLUS 1 Code Variable loaded", "M PLUS 1 Code Variable loaded"]);
 });
+test("follows docs/design.md: its colours, a plain Today heading, and red only for overdue", async ({ page, device }) => {
+  const day = today();
+  await device.call("createTasks", { tasks: [{ title: "Send the invoice", dueDate: day, priority: 1 }, { title: "Return library books", dueDate: addDays(day, -3) }] });
+  const colours = { light: { back: "rgb(242, 243, 239)", panel: "rgb(255, 255, 255)", accent: "rgb(29, 106, 105)", late: "rgb(166, 47, 74)" }, dark: { back: "rgb(16, 14, 22)", panel: "rgb(27, 24, 35)", accent: "rgb(143, 211, 200)", late: "rgb(245, 138, 157)" } };
+  for (const mode of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+    await expect(page.locator(".moon, .numeral, .kanji")).toHaveCount(0);
+    const { back, panel, accent, late } = colours[mode], overdue = page.getByRole("button", { name: "Complete Return library books" });
+    await expect(page.locator("body")).toHaveCSS("background-color", back);
+    await expect(page.locator(".group ul").first()).toHaveCSS("background-color", panel);
+    await expect(page.locator(".quick > svg")).toHaveCSS("color", accent);
+    await expect(overdue).toHaveCSS("color", late);
+    // Urgent says so in words, because red already means overdue.
+    await expect(page.getByRole("button", { name: "Complete Send the invoice" })).not.toHaveCSS("color", late);
+    await expect(page.locator(".task", { hasText: "Send the invoice" })).toContainText("Urgent");
+    expect(await page.locator('meta[name="theme-color"]').evaluateAll((all, dark) => all.find((m) => m.getAttribute("media")?.includes(dark))?.getAttribute("content"), mode)).toBe({ light: "#f2f3ef", dark: "#100e16" }[mode]);
+  }
+});
 test("looks right with a full day", async ({ page, device }) => {
   const day = today(), on = (n: number) => addDays(day, n);
   await device.call("createTasks", { tasks: [
@@ -494,6 +514,7 @@ test("looks right with a full day", async ({ page, device }) => {
     await page.goto("/notes"); await expect(page.locator(".cards li")).toHaveCount(4);
     if (test.info().project.name === "mobile") await page.locator(".places summary").click();
     await page.getByRole("button", { name: "Open Travel" }).click(); await shot(`${theme}-note-list`);
+    await page.goto("/settings"); await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible(); await shot(`${theme}-settings`);
   }
 });
 

@@ -5,10 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BRAND } from "../lib/brand";
 import { drafts } from "../lib/drafts";
-import { moonPhase } from "../lib/view";
 import { NaviProvider, useNavi } from "./provider";
 import { TaskDialog } from "./tasks";
-import { Dialog, Moon } from "./ui";
+import { Dialog, Mark } from "./ui";
 
 const LINKS = [["/", "Today", Sun], ["/tasks", "Tasks", CircleCheck], ["/calendar", "Calendar", CalendarDays], ["/notes", "Notes", NotebookPen], ["/settings", "Settings", Settings]] as const;
 
@@ -31,7 +30,7 @@ function Frame({ children }: { children: ReactNode }) {
   return <div className="app">
     <a className="skip" href="#main">Skip to content</a>
     <nav className="rail" aria-label="Main">
-      <Link href="/" className="brand"><Moon phase={moonPhase()} size={30} /><span>{BRAND}</span></Link>
+      <Link href="/" className="brand"><Mark /><span>{BRAND}</span></Link>
       <button className="find" onClick={() => setFinding(true)}><Search size={17} aria-hidden /><span>Find</span><kbd>⌘K</kbd></button>
       {LINKS.map(([href, title, Icon]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}><Icon size={20} aria-hidden /><span>{title}</span></Link>)}
     </nav>
