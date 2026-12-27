@@ -103,8 +103,17 @@ final class NaviUITests: XCTestCase {
         var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
         let context = try XCTUnwrap(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        let curve = (0...255).map { v in let c = Double(v) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-        return stride(from: 0, to: pixels.count, by: 4).map { 0.2126 * curve[Int(pixels[$0])] + 0.7152 * curve[Int(pixels[$0 + 1])] + 0.0722 * curve[Int(pixels[$0 + 2])] }
+        // Small typed steps: older Xcode versions give up on this as one expression.
+        let curve: [Double] = (0...255).map { (value: Int) -> Double in
+            let c = Double(value) / 255
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return stride(from: 0, to: pixels.count, by: 4).map { (i: Int) -> Double in
+            let red: Double = 0.2126 * curve[Int(pixels[i])]
+            let green: Double = 0.7152 * curve[Int(pixels[i + 1])]
+            let blue: Double = 0.0722 * curve[Int(pixels[i + 2])]
+            return red + green + blue
+        }
     }
 
     @MainActor func testAFailedSaveSaysSoAndKeepsTheText() {

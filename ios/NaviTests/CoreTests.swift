@@ -24,7 +24,8 @@ final class CoreTests: XCTestCase {
         for style in [UIUserInterfaceStyle.light, .dark] {
             var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
             UIColor.swipe.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-            let light = zip([0.2126, 0.7152, 0.0722], [red, green, blue]).reduce(0.0) { $0 + $1.0 * ($1.1 <= 0.04045 ? $1.1 / 12.92 : pow(($1.1 + 0.055) / 1.055, 2.4)) }
+            func curve(_ c: CGFloat) -> Double { c <= 0.04045 ? Double(c) / 12.92 : pow((Double(c) + 0.055) / 1.055, 2.4) }
+            let light: Double = 0.2126 * curve(red) + 0.7152 * curve(green) + 0.0722 * curve(blue)
             XCTAssertGreaterThanOrEqual(1.05 / (light + 0.05), 4.5, "style \(style.rawValue)")
         }
     }
