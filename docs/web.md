@@ -38,6 +38,8 @@ The feed is read-only. Apple Calendar decides how often to refresh, so a change 
 
 ## How it signs in
 
+On a hosted Navi you can also [sign in with an account](authentication-setup.md), which gives the browser its own token.
+
 The browser keeps the device token in a cookie that page scripts cannot read. The Next.js server passes it to the backend's `/app` endpoint, which checks it, allows a fixed list of functions, and signs the owner identity that Convex verifies on each call. Requests from other websites are refused. The page checks for changes every three seconds; there is no offline mode. Note text that could not be saved stays in that browser's local storage and is sent again until it gets through, even after signing in again.
 
 The cookie holds the token itself, and cookies are shared between ports on one host name. So another web app you run on the same Mac, or serve on another port of the same Tailscale name, receives it too. Only run apps there that you trust with your Navi data.
