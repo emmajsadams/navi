@@ -1,7 +1,7 @@
 import { importPKCS8, SignJWT } from "jose";
 /** Mints the short-lived identity Convex verifies on every call. Must match convex/auth.config.ts. */
-export async function signOwner(pem: string, subject: string, expires = "1h") {
-  return new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: "navi", typ: "JWT" })
+export async function signOwner(pem: string, subject: string, expires = "1h", readOnly = false) {
+  return new SignJWT(readOnly ? { access: "read" } : {}).setProtectedHeader({ alg: "ES256", kid: "navi", typ: "JWT" })
     .setIssuer("https://mcp.navi.invalid").setAudience("navi-mcp").setSubject(subject).setIssuedAt().setExpirationTime(expires)
     .sign(await importPKCS8(pem, "ES256"));
 }

@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import { beforeEach, expect, test } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
 import schema from "../../convex/schema";
+import { sha256 } from "../../lib/token";
 
 const modules = import.meta.glob("../../convex/**/*.ts");
 let db: ReturnType<typeof convexTest>;
@@ -42,7 +43,7 @@ test("notes know what links to them, but not from another owner or the trash", a
   expect(await linked()).toEqual([]);
 });
 test("files are kept once and belong to one owner", async () => {
-  const me = as("a"), other = as("b"), hash = "a".repeat(64);
+  const me = as("a"), other = as("b"), hash = await sha256("pixels");
   const store = () => db.run((ctx) => ctx.storage.store(new Blob(["pixels"])));
   const first = await me.mutation(api.files.add, { storageId: await store(), name: "a\nb.png", type: "image/png", hash });
   expect(first).toMatchObject({ name: "a b.png", type: "image/png" });
@@ -53,7 +54,7 @@ test("files are kept once and belong to one owner", async () => {
   expect(await other.query(api.files.byHash, { hash })).toBeNull();
   const { storageId } = (await me.query(api.files.get, { id: first.id }))!;
   await expect(other.mutation(api.files.add, { storageId, name: "mine", type: "image/png", hash })).rejects.toThrow("Not found");
-  expect((await me.mutation(api.files.add, { storageId: await db.run((ctx) => ctx.storage.store(new Blob(["<script>"]))), name: "x", type: "text/html; charset=x", hash: "b".repeat(64) })).type).toBe("application/octet-stream");
+  expect((await me.mutation(api.files.add, { storageId: await db.run((ctx) => ctx.storage.store(new Blob(["<script>"]))), name: "x", type: "text/html; charset=x", hash: await sha256("<script>") })).type).toBe("application/octet-stream");
   await expect(db.query(api.files.get, { id: first.id })).rejects.toThrow("Unauthenticated");
 });
 test("a big folder keeps a subfolder that has its own name", async () => {
@@ -69,7 +70,7 @@ test("setup tidies folder names saved before they were checked", async () => {
   expect((await me.query(api.notes.find, { folder: "Work/Old" })).total).toBe(1);
 });
 test("odd file names are kept usable", async () => {
-  const me = as("a"), add = async (name: string, hash: string) => (await me.mutation(api.files.add, { storageId: await db.run((ctx) => ctx.storage.store(new Blob([hash]))), name, type: "text/plain", hash: hash.repeat(64) })).name;
+  const me = as("a"), add = async (name: string, hash: string) => (await me.mutation(api.files.add, { storageId: await db.run((ctx) => ctx.storage.store(new Blob([hash]))), name, type: "text/plain", hash: await sha256(hash) })).name;
   expect(await add("  \n", "c")).toBe("file");
   expect(await add("a".repeat(199) + "😀.txt", "d")).toBe("a".repeat(199));
 });

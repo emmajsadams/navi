@@ -5,7 +5,7 @@ import { OLD_SESSION, SESSION, setupAvailable, TOKEN } from "./lib/setup";
 export default function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (!setupAvailable()) return pathname.startsWith("/api") ? NextResponse.json({ error: "Setup unavailable" }, { status: 503 }) : NextResponse.next();
-  if (pathname.startsWith("/api") || pathname.startsWith("/feed/") || pathname === "/sign-in" || req.cookies.has(SESSION)) return NextResponse.next();
+  if (pathname.startsWith("/api") || pathname.startsWith("/feed/") || pathname.startsWith("/.well-known/") || pathname === "/sign-in" || req.cookies.has(SESSION)) return NextResponse.next();
   const old = req.cookies.get(OLD_SESSION)?.value;
   if (old && TOKEN.test(old)) {
     // Keep a browser that signed in under the old name signed in. The request is repeated with the new cookie.
