@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { drafts, pushAll } from "../lib/drafts";
 import { localDay, type Snapshot, type Task } from "../lib/view";
@@ -88,6 +89,10 @@ export function NaviProvider({ children }: { children: ReactNode }) {
     window.addEventListener("focus", tick);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); };
   }, [refresh]);
+
+  // This stays while pages change: show what is here at once, check for anything newer, and close what the last page had open.
+  const path = usePathname();
+  useEffect(() => { void refresh(); return () => openTask(null); }, [path, refresh]);
 
   useEffect(() => {
     const send = () => void pushAll(call);
