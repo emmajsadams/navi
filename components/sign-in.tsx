@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import { BRAND } from "../lib/brand";
-import { moonPhase } from "../lib/view";
-import { Moon } from "./ui";
+import { Mark } from "./ui";
 
 const PROBLEMS: Record<string, string> = {
   account: `That account can’t use ${BRAND}. Sign in with the owner’s account.`,
@@ -38,7 +37,7 @@ export function SignIn({ account, problem: failed }: { account: boolean; problem
     } catch { setProblem(`Can’t reach ${BRAND}.`); }
     setBusy(false);
   }
-  return <main id="main" className="sign-in"><Moon phase={moonPhase()} size={72} />
+  return <main id="main" className="sign-in"><Mark size={72} />
     <h1>{BRAND}</h1>
     {account && !fromLink && <div className="account">
       {problem && <p className="hint bad" role="alert">{problem}</p>}

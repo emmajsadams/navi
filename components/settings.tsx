@@ -40,7 +40,7 @@ export function CalendarLinks() {
       <button className="primary" onClick={() => void create()}>Make a link</button>
     </>}
     {!!feeds?.length && <><h3>Active links</h3><ul className="plain">{feeds.map((f) => <li key={f.id}><span>{f.includeTasks ? "Events and tasks" : "Events only"}<small>Made {new Date(f.createdAt).toLocaleDateString()}. {f.lastUsedAt ? `Last used ${new Date(f.lastUsedAt).toLocaleString()}` : "Not used yet"}</small></span>
-      <button className="danger" onClick={async () => { if (confirm("Turn off this link? Calendars using it will stop updating.") && (await attempt(() => call("revokeFeed", { id: f.id })))) void load(); }}><Trash2 size={15} />Turn off</button></li>)}</ul></>}
+      <button onClick={async () => { if (confirm("Turn off this link? Calendars using it will stop updating.") && (await attempt(() => call("revokeFeed", { id: f.id })))) void load(); }}><Trash2 size={15} />Turn off</button></li>)}</ul></>}
   </div>;
 }
 

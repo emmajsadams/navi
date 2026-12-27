@@ -239,10 +239,10 @@ function NoteEditor({ id, onClose }: { id: string; onClose: () => void }) {
     </header>
     {theirs && <div className="clash" role="alert"><p>This note was also changed somewhere else. Your version isn’t saved yet.</p>
       <button onClick={() => { drafts.delete(id); show(theirs); setStatus("saved"); }}>Use the other version</button>
-      <button className="primary" onClick={() => { state.current.base = theirs; state.current.blocked = false; drafts.set(id, { base: theirs, title: state.current.title, body: state.current.body }); setTheirs(null); void save(); }}>Replace it with mine</button></div>}
+      <button onClick={() => { state.current.base = theirs; state.current.blocked = false; drafts.set(id, { base: theirs, title: state.current.title, body: state.current.body }); setTheirs(null); void save(); }}>Replace it with mine</button></div>}
     {gone && <div className="clash" role="alert"><p>This note was moved to trash somewhere else. Your latest text isn’t saved.</p>
-      <button className="danger" disabled={moving} onClick={() => { drafts.delete(id); onClose(); }}>Discard my text</button>
-      <button className="primary" disabled={moving} onClick={() => void saveAsNew()}>Save as a new note</button></div>}
+      <button disabled={moving} onClick={() => { drafts.delete(id); onClose(); }}>Discard my text</button>
+      <button disabled={moving} onClick={() => void saveAsNew()}>Save as a new note</button></div>}
     {!writing ? <h1 className="note-title">{title}</h1> : <><h1 className="unseen">{title}</h1><input className="note-title" aria-label="Note title" readOnly={moving} value={title} maxLength={500} autoFocus={isNew} onFocus={(e) => { if (isNew && title === "Untitled") e.target.select(); }} onChange={(e) => type({ title: e.target.value })} /></>}
     {writing ? <textarea ref={area} aria-label="Note text" readOnly={moving} value={body} placeholder="Write in Markdown. Type [[ to link a note, or paste a picture." onPaste={(e) => drop(e, e.clipboardData)} onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, e.dataTransfer)}
         onChange={(e) => { type({ body: e.target.value }); if ((e.nativeEvent as InputEvent).data === "[" && e.target.value.slice(0, e.target.selectionStart).endsWith("[[")) askLink(); }} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} />
