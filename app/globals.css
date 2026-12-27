@@ -47,7 +47,7 @@ main:focus { outline: none; }
 .skip:focus { left: 0; top: 0; }
 .grow { flex: 1; }
 .row { display: flex; align-items: center; gap: 4px; }
-.quiet, .loading { color: var(--soft); }
+.quiet { color: var(--soft); }
 .hint { color: var(--soft); font-size: 14px; }
 .hint.bad, .late { color: var(--late); }
 .late small { color: inherit; }
@@ -79,6 +79,11 @@ main:focus { outline: none; }
 .segmented button { min-height: 32px; }
 .segmented button:not([aria-pressed="true"]) { border-color: transparent; background: none; }
 .segmented button[aria-pressed="true"] { font-weight: 700; }
+.waiting-head { min-height: 38px; margin-bottom: 20px; } .waiting-head.line { min-height: 58px; }
+.ghost { border: 1px solid var(--line); border-radius: var(--radius); animation: appear 0.25s ease-out 0.3s backwards; }
+.ghost i { display: block; height: 48px; padding: 18px 16px; } .ghost i + i { border-top: 1px solid var(--line); }
+.ghost i::before { content: ""; display: block; width: 58%; height: 10px; border-radius: 5px; background: var(--raised); } .ghost i:nth-child(even)::before { width: 40%; }
+.note .ghost { border: 0; } .note .ghost i { height: 30px; padding: 10px 0; border: 0; }
 .empty { padding: 34px 20px; text-align: center; color: var(--soft); }
 .empty-title { color: var(--ink); font-weight: 700; }
 
@@ -198,7 +203,7 @@ main:focus { outline: none; }
 .prose img { max-width: 100%; height: auto; border-radius: 10px; }
 .note-pane { position: sticky; top: 34px; min-height: 60vh; }
 .note { display: flex; flex-direction: column; min-height: calc(100dvh - 130px); }
-.note > header { display: flex; align-items: center; gap: 6px; }
+.note > header { display: flex; align-items: center; gap: 6px; min-height: 42px; }
 .note .back { display: none; }
 .save-state { margin-right: auto; font-size: 14px; color: var(--soft); }
 .save-state.failed { color: var(--late); }
@@ -245,6 +250,7 @@ main:focus { outline: none; }
 .toast { display: flex; align-items: center; gap: 14px; max-width: 560px; padding: 11px 17px; border-radius: 12px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); pointer-events: auto; animation: rise 0.18s ease-out; }
 .toast span { overflow-wrap: anywhere; } .toast.bad { background: var(--late); }
 .toast button { min-height: 30px; padding: 0 4px; border: 0; background: none; font-weight: 700; text-decoration: underline; }
+@keyframes appear { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .sign-in { display: grid; align-content: center; justify-items: center; gap: 16px; min-height: 100dvh; max-width: 400px; margin: auto; padding: 24px; text-align: center; }
 .sign-in form { display: grid; gap: 16px; width: 100%; } .sign-in label { display: grid; gap: 6px; text-align: left; font-size: 14px; }
@@ -268,4 +274,4 @@ main:focus { outline: none; }
   input:not(.note-title), textarea, select { font-size: 16px !important; } /* smaller text makes iPhones zoom in */
   .dialog.side { margin: auto; height: auto; }
 }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .ghost { animation: appear 1ms 0.3s backwards !important; } }

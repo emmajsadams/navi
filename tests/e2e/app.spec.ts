@@ -61,6 +61,96 @@ test("tasks: quick add, edit, complete, undo", async ({ page, device }) => {
   await expect(page.getByRole("button", { name: "Complete Pay rent" })).toBeVisible();
 });
 
+test("moving between pages shows what is already loaded, without asking the server first", async ({ page, device }) => {
+  await device.call("createTasks", { tasks: [{ title: "Water the plants", dueDate: today() }] });
+  await device.call("createNote", { title: "Tide times", body: "High at noon" });
+  await device.call("createEvents", { timeZone: "America/Los_Angeles", events: [{ title: "Dentist", start: `${today()}T09:00`, end: `${today()}T10:00` }] });
+  await page.goto("/");
+  await expect(page.locator(".agenda")).toContainText("Dentist");
+  await expect(page.getByRole("button", { name: "Complete Water the plants" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // From here on nothing gets an answer, so whatever shows was already here.
+  let answer = () => {};
+  const held = new Promise<void>((done) => { answer = done; });
+  await page.route(/\/api\/navi|_rsc=/, async (route) => { await held; await route.continue().catch(() => {}); });
+  const go = (name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).click();
+  await go("Tasks");
+  await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Complete Water the plants" })).toBeVisible();
+  await go("Calendar");
+  await expect(page.locator(".agenda")).toContainText("Water the plants");
+  await go("Today");
+  await expect(page.locator(".agenda")).toContainText("Dentist");
+  await go("Notes");
+  await page.locator(".cards button").click();
+  await expect(page).toHaveURL(/id=/);
+  await expect(page.locator(".note h1")).toHaveText("Tide times"); // its text is still on the way
+  await expect(page.locator(".prose")).toHaveCount(0);
+  answer();
+  await expect(page.locator(".prose")).toHaveText("High at noon");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/notes$/);
+  await expect(page.locator(".cards strong")).toBeVisible();
+});
+
+test("going back closes the task or search that was open", async ({ page, device }) => {
+  await device.call("createTasks", { tasks: [{ title: "Water the plants", dueDate: today() }] });
+  await page.goto("/tasks");
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" }).click();
+  await expect(page.locator(".today-head")).toBeVisible();
+  await page.getByText("Water the plants").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" }).click();
+  await expect(page.locator(".today-head")).toBeVisible();
+  await page.getByRole("button", { name: "Find" }).click();
+  await expect(page.getByRole("dialog", { name: "Find" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goForward();
+  await expect(page.locator(".today-head")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0); // and it stays closed on the way back
+});
+
+for (const action of ["createNote", "setTrashed"] as const) test(`leaving Notes before ${action} finishes stays on the new page`, async ({ page, device }) => {
+  await device.call("createTasks", { tasks: [{ title: "Water the plants", dueDate: today() }] });
+  const { id } = await device.call<{ id: string }>("createNote", { title: "Tide times", body: "High at noon" });
+  await page.goto(action === "createNote" ? "/notes" : `/notes?id=${id}`);
+  let answer = () => {};
+  const held = new Promise<void>((done) => { answer = done; });
+  await page.route("**/api/navi", async (route) => { if (route.request().postData()?.includes(action)) await held; await route.continue(); });
+  await page.getByRole("button", { name: action === "createNote" ? "New note" : "Move note to trash" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Tasks" }).click();
+  await page.getByText("Water the plants").click();
+  await page.getByLabel("Details").fill("Twice a week");
+  const saved = page.waitForResponse((r) => !!r.request().postData()?.includes(action));
+  answer();
+  await saved;
+  await page.waitForTimeout(1500); // the address used to change after the refresh that follows
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(page.getByLabel("Details")).toHaveValue("Twice a week");
+});
+
+test("a slow first load shows the page's heading and quiet placeholder rows", async ({ page }) => {
+  let answer = () => {};
+  const held = new Promise<void>((done) => { answer = done; });
+  await page.route("**/api/navi", async (route) => { await held; await route.continue().catch(() => {}); });
+  for (const [path, title] of [["/", "Today"], ["/tasks", "Tasks"], ["/notes", "Notes"], ["/calendar", "Calendar"]] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    await expect(page.locator(".ghost").first()).toHaveCSS("opacity", "1");
+    await expect(page.getByRole("status").filter({ hasText: "Loading" })).toHaveCount(1);
+    await fits(page);
+    await page.screenshot({ path: `test-results/loading-${title}-${test.info().project.name}.png` });
+  }
+  answer();
+  await expect(page.locator(".cal")).toBeVisible();
+  await expect(page.locator(".ghost")).toHaveCount(0);
+});
+
 test("a change made by another device appears, and an open form does not undo it", async ({ page, device }) => {
   await device.call("createTasks", { tasks: [{ title: "Book venue", dueDate: today(), priority: 3 }] });
   await expect(page.getByText("Book venue")).toBeVisible({ timeout: 8000 });
