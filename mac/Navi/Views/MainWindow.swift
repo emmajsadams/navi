@@ -5,11 +5,14 @@ struct MainWindow: View {
     @Environment(Store.self) private var store
     @Environment(\.undoManager) private var undoManager
 
+    /// "-connect YES" with sample data, so tests can see this screen without touching a real connection.
+    private static let showsConnecting = CommandLine.arguments.contains("-demo") && CommandLine.arguments.contains("-connect")
+
     var body: some View {
         @Bindable var model = model
         @Bindable var store = store
         Group {
-            if store.isConnected {
+            if store.isConnected, !Self.showsConnecting {
                 NavigationSplitView {
                     Sidebar().navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 300)
                 } content: {

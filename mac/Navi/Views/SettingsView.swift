@@ -47,7 +47,7 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await check(); await store.syncReminders() } }
         .confirmationDialog("Disconnect this Mac?", isPresented: $confirmDisconnect) {
             Button("Disconnect", role: .destructive) { AppModel.shared.disconnect(); problem = store.failure; store.failure = nil }
-        } message: { Text("This removes the saved tasks, reminders and access token from this Mac, and anything typed but not saved. Your data in Navi stays. To cancel the token itself, run pnpm navi:token revoke on the Mac that runs Navi.") }
+        } message: { Text("This removes the saved tasks, reminders and access token from this Mac, and anything typed but not saved. Your data in Navi stays. To cancel the token itself, run pnpm navi:hosted token prod revoke mac in the Navi folder.") }
         .modifier(FailureAlert(text: $problem))
     }
     private func line(_ title: String, @ViewBuilder control: () -> some View) -> some View {
@@ -58,7 +58,7 @@ struct SettingsView: View {
 
 struct ConnectView: View {
     @Environment(Store.self) private var store
-    @State private var address = ""
+    @State private var address = Connection.hosted
     @State private var token = ""
     @State private var connecting = false
     @State private var problem: String?
@@ -67,12 +67,11 @@ struct ConnectView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Connect to your Navi").font(.title.bold())
-                step(1, "Turn on Tailscale on this Mac.")
-                step(2, "On the Mac that runs Navi, run this in the Navi folder:")
-                Text("pnpm navi:token create mac").font(.callout.monospaced()).textSelection(.enabled).padding(.leading, 28)
-                step(3, "Copy everything it prints, then paste it here.")
+                step(1, "On your computer, run this in the Navi folder:")
+                Text("pnpm navi:hosted token prod create mac").font(.callout.monospaced()).textSelection(.enabled).padding(.leading, 28)
+                step(2, "Copy everything it prints, then paste it here.")
                 Button("Paste") {
-                    guard let found = AppModel.connection(in: NSPasteboard.general.string(forType: .string) ?? "") else { problem = "The clipboard doesn't have a Navi address and token. Copy everything the command printed, then try again."; return }
+                    guard let found = AppModel.connection(in: NSPasteboard.general.string(forType: .string) ?? "") else { problem = "The clipboard doesn't have a Navi token. Copy everything the command printed, then try again."; return }
                     address = found.url.absoluteString; token = found.token
                 }.padding(.leading, 28)
                 PanelBox {

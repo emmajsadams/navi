@@ -206,8 +206,10 @@ final class AppModel {
         select(task: id)
     }
 
-    /// Finds the address and token in whatever `pnpm navi:token create` printed.
+    /// Finds the address and token in whatever the token command printed. A token on its own is for the hosted Navi; one
+    /// that came with anything else needs a good address there too, so it is never sent to the wrong server.
     static func connection(in text: String) -> Connection? {
+        if let alone = Connection(address: Connection.hosted, token: text) { return alone }
         guard let address = text.firstMatch(of: /https:\/\/[^\s"']+\/mcp\b/), let token = text.firstMatch(of: /navi_[A-Za-z0-9_-]{43}/) else { return nil }
         return Connection(address: String(address.output), token: String(token.output))
     }

@@ -422,6 +422,24 @@ final class EditTests: XCTestCase {
         XCTAssertNil(AppModel.connection(in: "https://mac.example.ts.net:8447/mcp"))
         XCTAssertNil(AppModel.connection(in: printed.replacingOccurrences(of: "https:", with: "http:")))
     }
+    /// A token copied on its own is for the hosted Navi. One copied with some other address never is.
+    func testATokenAloneIsForTheHostedNavi() {
+        let token = "navi_" + String(repeating: "b", count: 43)
+        let hosted = Connection(address: "https://navi.emmajsadams.com/api/mcp", token: token)
+        XCTAssertNotNil(hosted)
+        XCTAssertEqual(AppModel.connection(in: "  \(token)\n"), hosted)
+        XCTAssertEqual(AppModel.connection(in: "claude mcp add navi https://navi.emmajsadams.com/api/mcp --header \"Authorization: Bearer \(token)\""), hosted)
+        XCTAssertNil(AppModel.connection(in: "http://mac.example/mcp \(token)"))
+    }
+    /// What Apple checks when a build is uploaded.
+    func testSaysWhatAppleAsks() throws {
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "ITSAppUsesNonExemptEncryption") as? Bool, false)
+        let file = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any])
+        XCTAssertEqual(info["NSPrivacyTracking"] as? Bool, false)
+        let used = try XCTUnwrap(info["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        XCTAssertEqual(used.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" }?["NSPrivacyAccessedAPITypeReasons"] as? [String], ["CA92.1"])
+    }
 
     func testSampleDataNeverConnects() async {
         do { try await store.connect(Connection(address: "https://navi.test/mcp", token: "navi_" + String(repeating: "a", count: 43))!); XCTFail("should refuse") }

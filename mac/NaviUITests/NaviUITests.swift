@@ -174,6 +174,16 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Not saved"].firstMatch.waitForExistence(timeout: 5), "the window came back with the unsaved text")
     }
 
+    @MainActor func testConnectingStartsWithTheHostedNavi() {
+        app.launchArguments = ["-demo", "YES", "-connect", "YES", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Connect to your Navi"].waitForExistence(timeout: 20))
+        XCTAssertEqual(app.textFields["Address"].value as? String, "https://navi.emmajsadams.com/api/mcp")
+        XCTAssertFalse(app.buttons["Connect"].isEnabled, "it needs a token")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "Tailscale", "Tailscale")).firstMatch.exists)
+        shot("connect")
+    }
+
     @MainActor func testScreenshotsInLightAndDark() {
         for look in ["light", "dark"] {
             start("-appearance", look)

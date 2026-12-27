@@ -15,12 +15,13 @@ It is signed for this Mac only. Sending it to another Mac needs an Apple Develop
 
 ## Pair it
 
-The Mac must be on your tailnet. On the Mac that runs Navi:
+On a computer set up for [the hosted Navi](hosting.md):
 
-    pnpm navi:share               # once
-    pnpm navi:token create mac    # prints an address and a token
+    pnpm navi:hosted token prod create mac    # prints an address and a token
 
-Copy everything it prints and press **Paste** in the app. The token is kept in this Mac's Keychain. Cancel it with `pnpm navi:token revoke mac`.
+Copy everything it prints and press **Paste** in the app. A token copied on its own works too, and goes to the hosted Navi. The Mac needs only an internet connection. The token is kept in this Mac's Keychain. Cancel it with `pnpm navi:hosted token prod revoke mac`.
+
+To use a Navi running on a Mac instead, run `pnpm navi:share` once and then `pnpm navi:token create mac` there, and paste all of it. That does need Tailscale. To change from one to the other, press **Disconnect…** in Settings and connect again.
 
 After you rebuild the app, macOS may ask whether the new copy can use the saved token, because a build signed only for this Mac has no lasting identity. Choose **Always Allow**. If you refused, Navi can't replace or remove the old token: delete the `com.emmajsadams.navi` item in Keychain Access, then pair again.
 
