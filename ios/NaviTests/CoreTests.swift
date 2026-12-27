@@ -6,10 +6,9 @@ final class CoreTests: XCTestCase {
     private let secret = "navi_" + String(repeating: "a", count: 43)
     private let utc = TimeZone(identifier: "UTC")!
 
-    /// Xcode reads a colour component written as "1" as 1 of 255, which made every button invisible.
     /// docs/design.md. A full component written "1" in an Xcode colour set means 1 out of 255, which once hid every button.
     @MainActor func testColorsMatchTheDesign() throws {
-        for (name, light, dark) in [("AccentColor", 0x1d6a69, 0x8fd3c8), ("Background", 0xf2f3ef, 0x100e16), ("Panel", 0xffffff, 0x1b1823), ("Overdue", 0xa62f4a, 0xf58a9d), ("SecondaryText", 0x5f5a69, 0xa7a2b3)] {
+        for (name, light, dark) in [("AccentColor", 0x1d6a69, 0x8fd3c8), ("Background", 0xf2f3ef, 0x100e16), ("Panel", 0xffffff, 0x1b1823), ("Overdue", 0xa62f4a, 0xf58a9d), ("SecondaryText", 0x5f5a69, 0xa7a2b3), ("Selected", 0xdfecea, 0x1f3838), ("Line", 0xdcddd7, 0x322d3d)] {
             let color = try XCTUnwrap(UIColor(named: name), name)
             for (style, expected) in [(UIUserInterfaceStyle.light, light), (.dark, dark)] {
                 var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
@@ -17,6 +16,16 @@ final class CoreTests: XCTestCase {
                 XCTAssertEqual([red, green, blue].reduce(0) { $0 << 8 + Int(($1 * 255).rounded()) }, expected, "\(name) \(style.rawValue)")
                 XCTAssertEqual(alpha, 1)
             }
+        }
+    }
+
+    /// iOS draws swipe buttons in white, whatever the mode.
+    @MainActor func testWhiteShowsUpOnTheSwipeButton() {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+            UIColor.swipe.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+            let light = zip([0.2126, 0.7152, 0.0722], [red, green, blue]).reduce(0.0) { $0 + $1.0 * ($1.1 <= 0.04045 ? $1.1 / 12.92 : pow(($1.1 + 0.055) / 1.055, 2.4)) }
+            XCTAssertGreaterThanOrEqual(1.05 / (light + 0.05), 4.5, "style \(style.rawValue)")
         }
     }
 

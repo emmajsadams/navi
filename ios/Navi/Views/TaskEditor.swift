@@ -3,6 +3,7 @@ import SwiftUI
 struct TaskEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     /// The version being edited. Kept here, not read from the list, so a refresh behind this form can't make old values look like edits.
     @State private var task: NaviTask?
     @State private var draft: TaskDraft
@@ -47,13 +48,16 @@ struct TaskEditor: View {
                         Picker("Priority", systemImage: "flag", selection: $draft.priority) {
                             Text("Urgent").tag(1); Text("High").tag(2); Text("Medium").tag(3); Text("None").tag(4)
                         }
-                        HStack {
+                        let stacked = textSize.isAccessibilitySize // side by side, big words would break in the middle
+                        (stacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())) {
                             Label("Project", systemImage: "folder")
-                            TextField("None", text: $draft.project, prompt: Text("None").quiet).multilineTextAlignment(.trailing)
-                            Menu("Choose project", systemImage: "chevron.up.chevron.down") {
-                                Button("None") { draft.project = "" }
-                                ForEach(store.projects, id: \.name) { p in Button(p.name) { draft.project = p.name } }
-                            }.labelStyle(.iconOnly)
+                            HStack {
+                                TextField("None", text: $draft.project, prompt: Text("None").quiet).multilineTextAlignment(stacked ? .leading : .trailing)
+                                Menu("Choose project", systemImage: "chevron.up.chevron.down") {
+                                    Button("None") { draft.project = "" }
+                                    ForEach(store.projects, id: \.name) { p in Button(p.name) { draft.project = p.name } }
+                                }.labelStyle(.iconOnly)
+                            }
                         }
                     }
                     if let labels = task?.labels, !labels.isEmpty { Section { Text(labels.joined(separator: ", ")) } header: { Text("Labels").quiet } }

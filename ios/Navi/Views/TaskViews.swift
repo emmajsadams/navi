@@ -60,7 +60,7 @@ struct BrowseView: View {
                         ForEach(store.projects, id: \.name) { link(.project($0.name)) }
                         if store.tasks.contains(where: TaskFilter.noProject.includes) { link(.noProject) }
                     } header: { Text("Projects").quiet }
-                } else if found.isEmpty { ContentUnavailableView.search(text: search) }
+                } else if found.isEmpty { NothingFound(text: search) }
                 else { ForEach(found.sorted(by: NaviTask.dueFirst)) { TaskRow(task: $0) } }
             }
             .panels()
@@ -152,8 +152,8 @@ struct TaskRow: View {
             }.buttonStyle(.plain).accessibilityHint("Opens the task")
         }
         .panelRow()
-        .swipeActions(edge: .leading) { Button("Tomorrow", systemImage: "sunrise") { run { try await store.reschedule(task, to: Day.add(1, to: today)) } }.tint(.accentColor) }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("Trash", systemImage: "trash", role: .destructive) { run { try await store.trash(task) } } }
+        .swipeActions(edge: .leading) { Button("Tomorrow", systemImage: "sunrise") { run { try await store.reschedule(task, to: Day.add(1, to: today)) } }.tint(Color(.swipe)) }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("Trash", systemImage: "trash", role: .destructive) { run { try await store.trash(task) } }.tint(Color(.swipe)) }
     }
 
     private func run(_ change: @escaping () async throws -> Void) {

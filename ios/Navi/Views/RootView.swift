@@ -78,7 +78,7 @@ struct Columns<ID: Hashable, Sidebar: View, Detail: View>: View {
                     .navigationDestination(for: ID.self) { detail($0) }
             }.frame(maxWidth: wide ? 340 : .infinity)
             if wide {
-                Divider().ignoresSafeArea()
+                Line(vertical: true).ignoresSafeArea()
                 NavigationStack { detail(open) }
             }
         }
@@ -89,6 +89,10 @@ struct Columns<ID: Hashable, Sidebar: View, Detail: View>: View {
 struct Panels: ViewModifier {
     func body(content: Content) -> some View { content.scrollContentBackground(.hidden).background(Color(.background)) }
 }
+extension UIColor {
+    /// The accent for light mode, in both modes: iOS puts white on swipe buttons, which the pale dark-mode accent would hide.
+    static let swipe = UIColor(resource: .accent).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+}
 /// For headings, footers, values and prompts, where the system's own grey is too pale on Navi's background.
 extension Text {
     var quiet: Text { foregroundStyle(Color(.secondaryText)) }
@@ -96,7 +100,18 @@ extension Text {
 extension View {
     func panels() -> some View { modifier(Panels()) }
     /// A row's own background replaces the system's highlight, so what is open beside the list has to be marked here.
-    func panelRow(selected: Bool = false) -> some View { listRowBackground(Color(selected ? .selected : .panel)) }
+    func panelRow(selected: Bool = false) -> some View { listRowBackground(Color(selected ? .selected : .panel)).listRowSeparatorTint(Color(.line)) }
+}
+
+/// A Divider in Navi's own line colour.
+struct Line: View {
+    var vertical = false
+    var body: some View { Color(.line).frame(width: vertical ? 1 : nil, height: vertical ? nil : 1).accessibilityHidden(true) }
+}
+/// Like ContentUnavailableView.search, whose text is too pale on Navi's background.
+struct NothingFound: View {
+    let text: String
+    var body: some View { ContentUnavailableView("No results for “\(text)”", systemImage: "magnifyingglass", description: Text("Check the spelling or try other words.").quiet) }
 }
 
 /// The wires from the app icon, without its sky.

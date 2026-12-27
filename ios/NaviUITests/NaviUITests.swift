@@ -68,6 +68,7 @@ final class NaviUITests: XCTestCase {
             XCUIDevice.shared.appearance = mode
             start("-demo")
             XCTAssertTrue(app.staticTexts["Due today"].waitForExistence(timeout: 20))
+            try waitUntilDrawn(dark: mode == .dark)
             try readable("Due today", name)
             tab("Tasks").tap()
             XCTAssertTrue(app.staticTexts["Projects"].waitForExistence(timeout: 5))
@@ -83,18 +84,27 @@ final class NaviUITests: XCTestCase {
     @MainActor private func readable(_ words: String, _ mode: String) throws {
         let text = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
         XCTAssertTrue(text.exists, words)
-        let image = try XCTUnwrap(text.screenshot().image.cgImage)
+        let light = try brightness(text.screenshot().image)
+        let contrast = ((light.max() ?? 0) + 0.05) / ((light.min() ?? 0) + 0.05)
+        XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(words), \(mode)")
+    }
+    /// A mode set just before launch can take a moment to show. Without this, the dark half could measure a light screen and pass.
+    @MainActor private func waitUntilDrawn(dark: Bool) throws {
+        for _ in 0..<20 {
+            let light = try brightness(app.screenshot().image).sorted()
+            if (light[light.count / 2] < 0.2) == dark { return }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTFail("The screen never turned \(dark ? "dark" : "light")")
+    }
+    /// How light each pixel is, from 0 to 1, as WCAG measures it.
+    private func brightness(_ picture: UIImage) throws -> [Double] {
+        let image = try XCTUnwrap(picture.cgImage)
         var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
         let context = try XCTUnwrap(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        let light = stride(from: 0, to: pixels.count, by: 4).map { i in
-            zip([0.2126, 0.7152, 0.0722], pixels[i..<i + 3]).reduce(0.0) { sum, part in
-                let c = Double(part.1) / 255
-                return sum + part.0 * (c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4))
-            }
-        }
-        let contrast = ((light.max() ?? 0) + 0.05) / ((light.min() ?? 0) + 0.05)
-        XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(words), \(mode)")
+        let curve = (0...255).map { v in let c = Double(v) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        return stride(from: 0, to: pixels.count, by: 4).map { 0.2126 * curve[Int(pixels[$0])] + 0.7152 * curve[Int(pixels[$0 + 1])] + 0.0722 * curve[Int(pixels[$0 + 2])] }
     }
 
     @MainActor func testAFailedSaveSaysSoAndKeepsTheText() {
@@ -252,7 +262,7 @@ final class NaviUITests: XCTestCase {
         try fold(to: 180)
         defer { try? fold(to: 0) }
         start("-demo")
-        for (place, words, found) in [("Notes", "ferns", "No Results"), ("Tasks", "stars", "No Results"), ("Notes", "Sage", "Paint colors")] {
+        for (place, words, found) in [("Notes", "ferns", "No results"), ("Tasks", "stars", "No results"), ("Notes", "Sage", "Paint colors")] {
             tab(place).tap()
             let field = app.searchFields.firstMatch
             if !field.waitForExistence(timeout: 5) { app.buttons["Search"].firstMatch.tap() }
@@ -265,6 +275,7 @@ final class NaviUITests: XCTestCase {
             field.typeText(words)
             typed(words, in: field)
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", found)).firstMatch.waitForExistence(timeout: 5), words)
+            field.typeText("\n") // puts away the keyboard, which can cover the tabs
         }
         app.staticTexts["Paint colors"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Sage for the kitchen")).firstMatch.waitForExistence(timeout: 5))

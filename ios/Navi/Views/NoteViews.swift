@@ -30,7 +30,7 @@ struct NotesView: View {
             }
             .overlay {
                 if store.notes.isEmpty, store.notesProblem == nil {
-                    if search.isEmpty { ContentUnavailableView("No notes yet", systemImage: "note.text", description: Text("Add one here, or ask any AI connected to Navi.").quiet) } else { ContentUnavailableView.search(text: search) }
+                    if search.isEmpty { ContentUnavailableView("No notes yet", systemImage: "note.text", description: Text("Add one here, or ask any AI connected to Navi.").quiet) } else { NothingFound(text: search) }
                 }
             }
             .panels()
@@ -110,7 +110,7 @@ private struct NoteEditor: View {
         NavigationStack {
             VStack(spacing: 0) {
                 TextField("Title", text: $title, prompt: Text("Title").quiet).font(.title2.bold()).padding(.horizontal).padding(.vertical, 10)
-                Divider()
+                Line()
                 TextEditor(text: $text).padding(.horizontal, 11).accessibilityLabel("Note text")
             }
             .navigationTitle(note == nil ? "New note" : "Edit note").navigationBarTitleDisplayMode(.inline)
@@ -163,7 +163,7 @@ private struct MarkdownView: View {
                 case .quote(let t): inline(t).foregroundStyle(Color(.secondaryText)).padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(.tertiary).frame(width: 3) }
                 case .code(let t): Text(t).font(.callout.monospaced()).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
                 case .paragraph(let t): inline(t)
-                case .rule: Divider()
+                case .rule: Line()
                 }
             }
         }.textSelection(.enabled)
