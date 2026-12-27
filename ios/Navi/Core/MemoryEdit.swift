@@ -34,7 +34,10 @@ final class MemoryEdit: Identifiable {
             do { try await store.save(memory, text: text, mayChange: mayChange) } catch NaviError.conflict {
                 await store.loadMemories()
                 guard store.memoriesProblem == nil, let now = store.memories else { throw NaviError.unreachable }
-                guard let new = (now.waiting + now.kept).first(where: { $0.id == memory.id }) else { throw NaviError.rejected("This memory was forgotten somewhere else, so your change can't be saved. Restore it under Forgotten first.") }
+                guard let new = (now.waiting + now.kept).first(where: { $0.id == memory.id }) else {
+                    let forgotten = now.forgotten.contains { $0.id == memory.id }
+                    throw NaviError.rejected(forgotten ? "This memory was forgotten somewhere else, so your change can't be saved. Restore it under Forgotten first." : "This memory was deleted somewhere else, so your change can't be saved. Copy your text and add it as a new memory.")
+                }
                 theirs = new
                 throw CancellationError()
             }

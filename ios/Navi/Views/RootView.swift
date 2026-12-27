@@ -6,7 +6,12 @@ struct RootView: View {
     @State private var opened: NaviTask?
 
     /// Red is only for overdue tasks and problems.
-    init() { UITabBarItem.appearance().badgeColor = .swipe }
+    init() { let look = UITabBarAppearance()
+        for item in [look.stackedLayoutAppearance, look.inlineLayoutAppearance, look.compactInlineLayoutAppearance] {
+            for state in [item.normal, item.selected] { state.badgeBackgroundColor = .swipe }
+        }
+        UITabBar.appearance().standardAppearance = look
+        UITabBar.appearance().scrollEdgeAppearance = look }
 
     var body: some View {
         @Bindable var store = store
