@@ -13,13 +13,15 @@ const test = base.extend<{ device: { token: string; call: <T>(fn: string, args?:
   baseURL: "http://127.0.0.1:3101",
   device: async ({}, provide) => {
     const token = `navi_${randomBytes(32).toString("base64url")}`;
-    await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(token), subject: `eval-${randomUUID()}`, name: "e2e", timeZone: "America/Los_Angeles" }));
+    const name = `e2e ${randomUUID()}`;
+    await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(token), subject: `eval-${randomUUID()}`, name, timeZone: "America/Los_Angeles" }));
     await provide({ token, call: async (fn, args = {}) => {
       const answer = await fetch("http://127.0.0.1:3311/app", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ fn, args }) });
       const body = await answer.json();
       if (!answer.ok) throw new Error(body.error);
       return body.value;
     } });
+    await admin("run", "tokens:revoke", JSON.stringify({ name })); // or they add up to the most tokens Settings allows
   },
   page: async ({ page, device }, provide) => {
     await page.goto(`/sign-in#${device.token}`);
