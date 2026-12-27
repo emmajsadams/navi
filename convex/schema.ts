@@ -148,6 +148,7 @@ export default defineSchema({
     readOnly: v.optional(v.boolean()),
     expiresAt: v.optional(v.number()),
     account: v.optional(v.string()), // the email this browser signed in with; it stops working when that is no longer the admin
+    madeBy: v.optional(v.string()), // the email of the account that made this token in Settings; it stops working with that account too
     lastUsedAt: v.optional(v.number()),
     revokedAt: v.optional(v.number()),
   }).index("by_hash", ["hash"]),
