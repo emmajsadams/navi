@@ -209,7 +209,7 @@ private struct Unreachable: Phone {
     func ask(_ request: WatchRequest) async throws -> WatchReply { throw PhoneProblem.away }
 }
 
-/// Every add fails, but only after a while, as when Tailscale is off.
+/// Every add fails, but only after a while, as when the phone has a bad connection.
 private struct SlowFailure: Phone {
     let phone = DemoPhone()
     func ask(_ request: WatchRequest) async throws -> WatchReply {

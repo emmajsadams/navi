@@ -12,12 +12,13 @@ With a free Apple ID the app stops opening after 7 days and has to be run from X
 
 ## Pair it
 
-The phone must be on your tailnet. On the Mac that runs Navi:
+On a computer set up for [the hosted Navi](hosting.md):
 
-    pnpm navi:share                # once
-    pnpm navi:token pair iphone    # prints a QR code
+    pnpm navi:hosted token prod pair iphone    # prints a QR code
 
-Scan the code with the Camera app. The token is kept in the phone's Keychain, is not included in backups, and can be cancelled with `pnpm navi:token revoke iphone`.
+Scan the code with the Camera app. The phone needs only an internet connection, not Tailscale. The token is kept in the phone's Keychain, is not included in backups, and can be cancelled with `pnpm navi:hosted token prod revoke iphone`.
+
+The code also says which Navi to use, so a phone can still be paired with one running on a Mac: `pnpm navi:share` once, then `pnpm navi:token pair iphone`. That phone does need Tailscale, and is cancelled with `pnpm navi:token revoke iphone`. A phone that is already paired keeps its old address until it scans a new code.
 
 ## Reminders
 
