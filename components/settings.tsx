@@ -52,13 +52,15 @@ function CopyLine({ label, value, main }: { label: string; value: string; main?:
   return <label className="copy-line">{label}<span className="copy"><input readOnly value={value} aria-label={label} onFocus={(e) => e.target.select()} />
     <button type="button" className={main ? "primary" : undefined} aria-label={copied ? `${label} copied` : `Copy: ${label}`} onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Copied" : "Copy"}</button></span></label>;
 }
+/** Moves to the new token, so a screen reader reads it out: it is shown only once. */
+const focusOn = (panel: HTMLElement | null) => panel?.focus();
 /** Lets apps in. Only a browser signed in with the account may use this; the database checks that. */
 export function AccessTokens() {
   const { call, attempt } = useNavi();
-  const [tokens, setTokens] = useState<Token[] | "refused" | null>(null);
+  const [tokens, setTokens] = useState<Token[] | "refused" | "failed" | null>(null);
   const [name, setName] = useState(""), [readOnly, setReadOnly] = useState(false), [days, setDays] = useState("90");
   const [made, setMade] = useState<{ name: string; secret: string } | null>(null), [busy, setBusy] = useState(false);
-  const load = useCallback(() => call<Token[]>("tokens").then(setTokens, (error) => { if ((error as CallError).status === 403) setTokens("refused"); }), [call]);
+  const load = useCallback(() => call<Token[]>("tokens").then(setTokens, (error) => setTokens((error as CallError).status === 403 ? "refused" : "failed")), [call]);
   useEffect(() => { void load(); }, [load]);
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -66,7 +68,8 @@ export function AccessTokens() {
     setBusy(true);
     const secret = `navi_${newSecret()}`;
     // Only the hash is stored, so the token can be shown once and never again.
-    if (await attempt(async () => call("createToken", { hash: await hashOf(secret), name, readOnly, days: days ? Number(days) : null }))) { setMade({ name: name.trim(), secret }); setName(""); await load(); }
+    if (await attempt(async () => call("createToken", { hash: await hashOf(secret), name, readOnly, days: days ? Number(days) : null }))) { setMade({ name: name.trim(), secret }); setName(""); }
+    await load(); // also after a failure: the token may have been saved and only the answer lost
     setBusy(false);
   }
   const revoke = async (t: Token) => {
@@ -74,11 +77,11 @@ export function AccessTokens() {
   };
   const address = typeof location === "undefined" ? "" : `${location.origin}/api/mcp`;
   if (tokens === "refused") return <p>To see and make access tokens, sign out and sign in again with your account. This browser got in with an access token.</p>;
-  const list = (kind: Token["kind"]) => (tokens ?? []).filter((t) => t.kind === kind);
+  const list = (kind: Token["kind"]) => (Array.isArray(tokens) ? tokens : []).filter((t) => t.kind === kind);
   return <div className="links">
     <p>Claude and ChatGPT apps don’t need a token: add the address below as a connector, then sign in when asked. Make a token for Claude Code, Codex and other apps that ask for one.</p>
     <CopyLine label="MCP address" value={address} />
-    {made ? <div className="made" role="group" aria-label="New access token">
+    {made ? <div className="made" role="group" aria-label="New access token" tabIndex={-1} ref={focusOn}>
       <p><strong>Copy the token for {made.name} now.</strong> It isn’t shown again. Anyone who has it can use {BRAND} as you, so don’t share it.</p>
       <CopyLine label="Access token" value={made.secret} main />
       <CopyLine label="Command for Claude Code" value={`claude mcp add --scope user --transport http navi ${address} --header "Authorization: Bearer ${made.secret}"`} />
@@ -89,6 +92,7 @@ export function AccessTokens() {
       <label>Works for<select value={days} onChange={(e) => setDays(e.target.value)}><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="">Until you revoke it</option></select></label>
       <button disabled={busy || !name.trim()}>Make a token</button>
     </form>}
+    {tokens === "failed" && <div role="alert"><p>Your tokens couldn’t be loaded, so they aren’t shown here.</p><button onClick={() => void load()}>Try again</button></div>}
     {([["token", "Active tokens"], ["browser", "Signed-in browsers"]] as const).map(([kind, title]) => !!list(kind).length && <div key={kind}><h3>{title}</h3><ul className="plain">{list(kind).map((t) => <li key={t.id}>
       <span>{t.kind === "token" ? t.name : t.here ? "This browser" : "Another browser"}<small>{t.kind === "token" && (t.readOnly ? "Read only. " : "Read and change. ")}{t.kind === "token" ? "Made" : "Signed in"} {day(t.createdAt)}. {t.lastUsedAt ? `Last used ${day(t.lastUsedAt)}` : "Not used yet"}. {t.expiresAt ? `Ends ${day(t.expiresAt)}` : "No end date"}.</small></span>
       {!t.here && <button aria-label={t.kind === "token" ? `Revoke ${t.name}` : `Sign out the browser signed in ${day(t.createdAt)}`} onClick={() => void revoke(t)}><Trash2 size={15} />{t.kind === "token" ? "Revoke" : "Sign out"}</button>}

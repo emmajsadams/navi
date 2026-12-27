@@ -81,8 +81,8 @@ test("a read-only token made here can look but not change anything", async () =>
 test("bad requests make nothing, and say why", async () => {
   const taken = await create({ name: "laptop" });
   const refused: [string, object, RegExp][] = [
-    ["blank", { name: "  " }, /blank/], ["too long", { name: "x".repeat(61) }, /60/], ["the same name twice", { name: "laptop" }, /already/], ["control characters", { name: "a\nb" }, /name/i],
-    ["the token itself", { hash: secret() }, /hash/], ["a token that exists", { hash: await sha256(taken.mine) }, /again/i], ["another length", { days: 5000 }, /days/i], ["no length", { days: undefined }, /days/i], ["half a day", { days: 0.5 }, /days/i],
+    ["blank", { name: "  " }, /blank/], ["too long", { name: "x".repeat(61) }, /60/], ["the same name twice", { name: "laptop" }, /already/], ["control characters", { name: "a\nb" }, /name/i], ["a name that is not text", { name: { a: 1 } }, /name/i], ["the name browser sessions use", { name: "Web" }, /another name/i],
+    ["the token itself", { hash: secret() }, /hash/], ["a hash in a list", { hash: ["a".repeat(64)] }, /hash/], ["a token that exists", { hash: await sha256(taken.mine) }, /again/i], ["another length", { days: 5000 }, /days/i], ["no length", { days: undefined }, /days/i], ["half a day", { days: 0.5 }, /days/i],
   ];
   for (const [why, args, message] of refused) {
     const answer = await create(args);
@@ -90,6 +90,10 @@ test("bad requests make nothing, and say why", async () => {
   }
   expect((await app("tokens")).value).toHaveLength(2);
   for (const id of ["nonsense", "", undefined, 7]) expect((await app("revokeToken", { id })).status).toBe(409);
+});
+test("a name can have joined emoji", async () => {
+  expect((await create({ name: "Work 👩‍💻" })).status).toBe(200);
+  expect((await create({ name: "\u200d" })).status).toBe(409);
 });
 test("there is a limit to how many tokens can work at once, and revoked ones do not count", async () => {
   for (let i = 0; i < 50; i++) expect((await create()).status).toBe(200);
