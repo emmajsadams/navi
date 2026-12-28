@@ -75,11 +75,13 @@ final class NaviUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Connection"].waitForExistence(timeout: 5))
             try readable("Connection", name)
             try readable("A reminder made on another device", name)
+            try isTeal(app.buttons["Sync now"], name)
             shot("10-settings-\(name)")
             tab("Notes").tap()
             app.buttons["Add note"].firstMatch.tap()
             XCTAssertTrue(app.textViews["Note text"].waitForExistence(timeout: 5))
             try waitUntilDrawn(dark: name == "dark") // still, after moving around
+            try isTeal(app.buttons["Cancel"], name) // forms open in their own layer
             shot("11-note-editor-\(name)")
         }
     }
@@ -89,6 +91,18 @@ final class NaviUITests: XCTestCase {
         let light = try brightness(text.screenshot().image)
         let contrast = ((light.max() ?? 0) + 0.05) / ((light.min() ?? 0) + 0.05)
         XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(words), \(mode)")
+    }
+    /// iOS 26 once drew every button in the system's blue. Teal has no more blue than green in either mode.
+    @MainActor private func isTeal(_ button: XCUIElement, _ mode: String) throws {
+        let pixels: [UInt8] = try self.pixels(of: button.screenshot().image)
+        var strongest = 0, blueOverGreen = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let red = Int(pixels[i]), green = Int(pixels[i + 1]), blue = Int(pixels[i + 2])
+            let color = max(red, green, blue) - min(red, green, blue)
+            if color > strongest { strongest = color; blueOverGreen = blue - green }
+        }
+        XCTAssertGreaterThan(strongest, 40, "The button has a colour, \(mode)")
+        XCTAssertLessThan(blueOverGreen, 20, "The button is teal, not blue, \(mode)")
     }
     /// Without this check, the dark half could measure a light screen and pass.
     @MainActor private func waitUntilDrawn(dark: Bool) throws {
@@ -101,10 +115,7 @@ final class NaviUITests: XCTestCase {
     }
     /// How light each pixel is, from 0 to 1, as WCAG measures it.
     private func brightness(_ picture: UIImage) throws -> [Double] {
-        let image = try XCTUnwrap(picture.cgImage)
-        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        let context = try XCTUnwrap(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let pixels: [UInt8] = try self.pixels(of: picture)
         // Small typed steps: older Xcode versions give up on this as one expression.
         let curve: [Double] = (0...255).map { (value: Int) -> Double in
             let c = Double(value) / 255
@@ -116,6 +127,14 @@ final class NaviUITests: XCTestCase {
             let blue: Double = 0.0722 * curve[Int(pixels[i + 2])]
             return red + green + blue
         }
+    }
+    /// Red, green, blue and alpha of each pixel, from 0 to 255.
+    private func pixels(of picture: UIImage) throws -> [UInt8] {
+        let image = try XCTUnwrap(picture.cgImage)
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try XCTUnwrap(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return pixels
     }
 
     @MainActor func testAFailedSaveSaysSoAndKeepsTheText() {

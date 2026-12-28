@@ -55,7 +55,7 @@ struct MemoryView: View {
         }.padding(.vertical, 4).disabled(working == memory.id).panelRow()
     }
     @ViewBuilder private func buttons(_ memory: Memory, isFirst: Bool) -> some View {
-        let keep = Button { change(memory) { try await store.keep(memory) } } label: { Text("Keep").foregroundStyle(isFirst ? Color(.background) : .accentColor) }.accessibilityLabel("Keep \(memory.text)")
+        let keep = Button { change(memory) { try await store.keep(memory) } } label: { Text("Keep").foregroundStyle(isFirst ? Color(.background) : Color(.accent)) }.accessibilityLabel("Keep \(memory.text)")
         if isFirst { keep.buttonStyle(.borderedProminent) } else { keep.buttonStyle(.bordered) } // one main button per screen
         Button("Edit") { editor = MemoryEdit(memory, isWaiting: true) }.buttonStyle(.bordered).accessibilityLabel("Edit \(memory.text)")
         Button("Discard") { change(memory) { try await store.forget(memory) } }.buttonStyle(.bordered).accessibilityLabel("Discard \(memory.text)")

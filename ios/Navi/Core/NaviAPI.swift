@@ -6,7 +6,12 @@ struct Connection: Codable, Equatable, Sendable {
     var url: URL
     var token: String
     /// Cancels a phone paired as "iphone", as the setup steps say. Each Navi has its own tokens.
-    var revokeCommand: String { url.absoluteString == Self.hosted ? "pnpm navi:hosted token prod revoke iphone" : "pnpm navi:token revoke iphone" }
+    var revokeCommand: String { url.host() == URL(string: Self.hosted)?.host() ? "pnpm navi:hosted token prod revoke iphone" : "pnpm navi:token revoke iphone" }
+    static func disconnectMessage(_ connection: Connection?) -> String {
+        let message = "This removes the saved tasks, reminders and access token from this phone. Your data in Navi stays."
+        guard let connection else { return message }
+        return message + " To cancel the token itself, run \(connection.revokeCommand) on your computer."
+    }
 
     /// Reads the link in the QR code from `pnpm navi:hosted token prod pair <name>`.
     init?(link: URL) {

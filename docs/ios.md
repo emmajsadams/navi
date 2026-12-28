@@ -42,6 +42,23 @@ Open, Notes shows the list beside the note, and Tasks shows projects beside thei
 
 Tasks from the last sync stay readable. Notes and all changes need a connection, and a change that fails says so.
 
+## TestFlight
+
+The app is called Navi Wired in App Store Connect and Navi on the phone. The watch app and its complication are inside it. To upload what is on `main`:
+
+```sh
+ASC_KEY_ID=… ASC_ISSUER_ID=… ios/testflight.sh
+```
+
+It builds from a fresh copy of the commit, signs it, checks the signatures, and only then uploads. Add `--check` to stop before the upload; that works from any branch, but Apple may still create a certificate or profile. The build number is the number of commits, so every merge gets a higher one. These builds are for internal testing only and can't be sent to the App Store.
+
+It needs, once per Mac and never in the repository:
+
+- An App Store Connect API key with the Admin role, saved as `~/.appstoreconnect/private_keys/AuthKey_<key ID>.p8`.
+- `DEVELOPMENT_TEAM = <team ID>` in `ios/Config/Local.xcconfig`.
+
+Apple keeps the distribution certificate, so there is none to install. The key can't create App Groups. The watch app's group exists already; a new one needs a single export from Xcode signed in to the developer account.
+
 ## Tests
 
 CI runs the unit and UI tests in a simulator and uploads screenshots. UI tests launch with `-demo`, which uses made-up data in memory; they do not prove the backend works. Locally: `xcodebuild test -project ios/Navi.xcodeproj -scheme Navi -destination 'platform=iOS Simulator,name=iPhone 17'`. Two UI tests need a phone that folds; they run only when the simulator is an iPhone Duo.
