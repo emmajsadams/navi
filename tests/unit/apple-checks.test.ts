@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -41,4 +41,9 @@ test("every commit since the base counts, not only the last", () => {
 });
 test("everything runs when the base is unknown", () => {
   for (const base of ["0".repeat(40), "", "nonsense"]) expect(jobs(base)).toEqual(["ios", "watch", "mac"]);
+});
+test("GitHub's Mac machines are used only when the repository asks for them", () => {
+  const jobs = readFileSync(resolve(".github/workflows/ci.yml"), "utf8").split(/^ {2}(?=[\w-]+:$)/m).filter((job) => /runs-on: macos/.test(job));
+  expect(jobs.map((job) => job.split(":")[0])).toEqual(["ios", "watch", "mac"]);
+  for (const job of jobs) expect(job).toMatch(/^ {4}if: \$\{\{ vars\.GITHUB_MAC_TESTS == 'on' && /m);
 });

@@ -59,4 +59,10 @@ Apple keeps the distribution certificate, so there is none to install. The key c
 
 ## Tests
 
-CI runs the unit and UI tests in a simulator and uploads screenshots. It does so only for changes that can affect the app; [apple-checks.sh](../scripts/apple-checks.sh) decides that for all three apps. UI tests launch with `-demo`, which uses made-up data in memory; they do not prove the backend works. Locally: `xcodebuild test -project ios/Navi.xcodeproj -scheme Navi -destination 'platform=iOS Simulator,name=iPhone 17'`. Two UI tests need a phone that folds; they run only when the simulator is an iPhone Duo.
+GitHub's jobs for the three apps are off for now, because it has too few Mac machines ([#84](https://github.com/emmajsadams/navi/issues/84)). Run them on a Mac instead, from a clean checkout of the commit to test:
+
+    scripts/apple-tests.sh --post
+
+It runs what the changes since `origin/main` need, as [apple-checks.sh](../scripts/apple-checks.sh) decides, in new simulators that it deletes afterwards. `--post` puts each result on the commit in GitHub. Name jobs to choose them: `ios`, `duo`, `watch`, `mac`, `mac-ui`. The last one takes over the mouse and keyboard for about six minutes, so it runs only by name. Screenshots and recordings are in `build/apple-tests/<job>.xcresult`; Mac recordings show the whole screen, so check and crop them before sharing. To use GitHub's Macs again, set the repository variable `GITHUB_MAC_TESTS` to `on`.
+
+UI tests launch with `-demo`, which uses made-up data in memory; they do not prove the backend works. Locally: `xcodebuild test -project ios/Navi.xcodeproj -scheme Navi -destination 'platform=iOS Simulator,name=iPhone 17'`. Two UI tests need a phone that folds; they run only when the simulator is an iPhone Duo.

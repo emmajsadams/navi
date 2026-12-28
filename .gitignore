@@ -26,6 +26,7 @@ evals/results/
 # iOS
 ios/Config/Local.xcconfig
 ios/build/
+/build/
 mac/Config/Local.xcconfig
 mac/build/
 xcuserdata/

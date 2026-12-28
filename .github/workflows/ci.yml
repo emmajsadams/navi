@@ -41,7 +41,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-  # GitHub's Mac machines can take a long time to get, so each app's job runs only when a change can affect it.
+  # GitHub's Mac machines can take a long time to get, so the app jobs are off: scripts/apple-tests.sh runs them on a Mac instead.
+  # The repository variable GITHUB_MAC_TESTS=on turns them back on. Then each runs only when a change can affect its app.
   apple-changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -61,7 +62,7 @@ jobs:
         run: bash scripts/apple-checks.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
   ios:
     needs: apple-changes
-    if: ${{ !cancelled() && needs.apple-changes.outputs.ios != 'false' }}
+    if: ${{ vars.GITHUB_MAC_TESTS == 'on' && !cancelled() && needs.apple-changes.outputs.ios != 'false' }}
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -91,7 +92,7 @@ jobs:
           if-no-files-found: warn
   watch:
     needs: apple-changes
-    if: ${{ !cancelled() && needs.apple-changes.outputs.watch != 'false' }}
+    if: ${{ vars.GITHUB_MAC_TESTS == 'on' && !cancelled() && needs.apple-changes.outputs.watch != 'false' }}
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -144,7 +145,7 @@ jobs:
           if-no-files-found: warn
   mac:
     needs: apple-changes
-    if: ${{ !cancelled() && needs.apple-changes.outputs.mac != 'false' }}
+    if: ${{ vars.GITHUB_MAC_TESTS == 'on' && !cancelled() && needs.apple-changes.outputs.mac != 'false' }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:
