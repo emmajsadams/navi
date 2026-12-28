@@ -2,12 +2,14 @@
 # This job holds a token that can write, so it must never check out or run code from a pull request.
 name: Merge Dependabot upgrades
 on:
-  pull_request_target:
+  pull_request: # GitHub blocks pull_request_target in public repositories
     types: [opened, reopened, synchronize]
 permissions: {}
 jobs:
   enable:
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'emmajsadams/navi'
+    # Upgrades to GitHub Actions wait for a person: GitHub doesn't let this token merge changes to workflows.
+    # Skipping them here also keeps a new version of the action below from running with this token before anyone has seen it.
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'emmajsadams/navi' && !startsWith(github.head_ref, 'dependabot/github_actions/')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
@@ -33,7 +35,6 @@ jobs:
             .author.login == "dependabot[bot]" and .committer.login == "web-flow" and .commit.verification.verified)'
       - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         id: upgrade
-      # GitHub doesn't let this token merge changes to workflows, so upgrades to GitHub Actions wait for a person.
       - name: Merge minor and patch package upgrades when the required checks pass
         env:
           ECOSYSTEM: ${{ steps.upgrade.outputs.package-ecosystem }}
