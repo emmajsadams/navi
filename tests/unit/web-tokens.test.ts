@@ -45,11 +45,15 @@ test("a token made in Settings works for MCP, is listed without its hash, and st
   expect((await app("tokens")).value.map((t) => t.kind)).toEqual(["browser"]);
 });
 test("a token ends when it was set to, and can be made to last until revoked", async () => {
-  const month = await create({ days: 30 }), forever = await create({ days: null });
+  const start = Date.now(), month = await create({ days: 30 }), forever = await create({ days: null });
   const { value } = await app("tokens");
   expect(value.find((t) => t.name === `laptop ${made}`)!.expiresAt).toBeNull();
-  expect(value.find((t) => t.name === `laptop ${made - 1}`)!.expiresAt).toBe(Date.now() + 30 * DAY);
-  vi.setSystemTime(Date.now() + 30 * DAY);
+  const ends = value.find((t) => t.name === `laptop ${made - 1}`)!.expiresAt!;
+  expect(ends - start - 30 * DAY).toBeGreaterThanOrEqual(0);
+  expect(ends - start - 30 * DAY).toBeLessThan(1000); // convex-test moves the clock on a little by itself
+  vi.setSystemTime(ends - 1000);
+  expect(await check(month.mine)).toMatchObject({ subject: "me" });
+  vi.setSystemTime(ends);
   expect(await check(month.mine)).toBeNull();
   expect(await check(forever.mine)).toMatchObject({ subject: "me" });
   expect((await app("tokens")).value.map((t) => t.name)).not.toContain(`laptop ${made - 1}`);
