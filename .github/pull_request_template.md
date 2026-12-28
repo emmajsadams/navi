@@ -8,7 +8,12 @@ Refs #<!-- issue number -->
 - RED test and observed failure:
 - GREEN commands and actual results:
 - CI run:
-- Desktop/mobile browser evidence (synthetic data only):
+- Browser projects run and console errors:
+
+### Screenshots and video (required)
+Show what was actually run, using synthetic data only. Rules are in AGENTS.md. Caption each with what it shows and the commit SHA.
+- Screenshots:
+- Video:
 
 ## Security, rollout and limitations
 - Environment/auth/deployment changes:
