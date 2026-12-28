@@ -71,6 +71,11 @@ test("use counters on tokens are not a difference", () => {
   const row = { _id: "t", hash: "h", name: "phone" };
   expect(differences(backup({ accessTokens: [row] }, {}), backup({ accessTokens: [{ ...row, lastUsedAt: 5 }], tokenUse: [{ _id: "u", used: 3 }] }, {}))).toEqual([]);
 });
+test("an app's session moving its end with use is not a difference, but any other end is", () => {
+  const at = (row: object, expiresAt: number) => backup({ accessTokens: [{ _id: "t", hash: "h", ...row, expiresAt }] }, {});
+  for (const name of ["iphone", "mac"]) expect(differences(at({ name, account: "a@example.com" }, 1), at({ name, account: "a@example.com" }, 2)), name).toEqual([]);
+  for (const row of [{ name: "web", account: "a@example.com" }, { name: "mac" }]) expect(differences(at(row, 1), at(row, 2)), JSON.stringify(row)).toEqual(["accessTokens: 1 changed"]);
+});
 test("a file whose contents are in neither backup is not a match", () => {
   const base = { tasks: [], files: [{ _id: "x", storageId: "f1", hash: hash("picture") }] };
   expect(differences(backup(base, {}), backup(base, {}))).toEqual(["files: 1 stored file has no contents"]);

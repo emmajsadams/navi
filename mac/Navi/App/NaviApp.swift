@@ -30,7 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Navi stays in the menu bar with its window closed, so it can keep reminders up to date.
         timer = Timer.scheduledTimer(withTimeInterval: 5 * 60, repeats: true) { _ in Task { @MainActor in await store.refresh() } }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in Task { @MainActor in await store.refresh() } }
-        Task { await store.syncReminders(); await store.refresh() }
+        Task {
+            await store.syncReminders()
+            store.askAboutReminders() // a Mac connected by an older copy is never asked while signing in, and this copy has its own permission
+            await store.refresh()
+        }
     }
     func applicationDidBecomeActive(_ notification: Notification) { Task { await AppModel.shared.store.refresh() } }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

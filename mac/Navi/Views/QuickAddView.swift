@@ -27,7 +27,7 @@ struct QuickAddView: View {
                 }
                 if let problem = edit.problem { Text(problem).font(.callout).foregroundStyle(Color.overdue).fixedSize(horizontal: false, vertical: true) }
                 else if let added { Label("Added: \(added)", systemImage: "checkmark").font(.callout).foregroundStyle(Color.inkQuiet).lineLimit(1) }
-            } else { Text("Connect to Navi first. Open Navi to see how.").fixedSize(horizontal: false, vertical: true) }
+            } else { Text("Sign in to Navi first. Open Navi to do that.").fixedSize(horizontal: false, vertical: true) }
             Hairline()
             HStack {
                 Button("Open Navi") { openWindow(id: "main"); NSApp.activate() }

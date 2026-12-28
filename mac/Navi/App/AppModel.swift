@@ -175,8 +175,8 @@ final class AppModel {
         return place == .notes ? note?.canSave == true : place != .memory && task?.canSave == true
     }
 
-    func disconnect() {
-        store.disconnect()
+    func signOut() async {
+        await store.signOut()
         taskId = nil; noteId = nil; tasks = [:]; notes = [:]; newTask = nil; newNote = nil; memoryEdit = nil; memoryId = nil; trashing = nil; search = ""; place = .today
         undoManager?.removeAllActions(withTarget: self)
         quickAdd = TaskEdit(new: TaskDraft(dueDate: Day.string(Date())))
@@ -204,11 +204,5 @@ final class AppModel {
         store.openedTask = nil
         search = ""; place = .all
         select(task: id)
-    }
-
-    /// Finds the address and token in whatever `pnpm navi:token create` printed.
-    static func connection(in text: String) -> Connection? {
-        guard let address = text.firstMatch(of: /https:\/\/[^\s"']+\/mcp\b/), let token = text.firstMatch(of: /navi_[A-Za-z0-9_-]{43}/) else { return nil }
-        return Connection(address: String(address.output), token: String(token.output))
     }
 }

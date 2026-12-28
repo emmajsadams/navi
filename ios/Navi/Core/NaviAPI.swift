@@ -2,16 +2,28 @@ import Foundation
 
 struct Connection: Codable, Equatable, Sendable {
     static let hosted = "https://navi.emmajsadams.com/api/mcp"
+    /// What Navi calls the session of this app. Here and not with signing in, because the watch's complication has this file only.
+    #if os(macOS)
+    static let device = "mac"
+    #else
+    static let device = "iphone"
+    #endif
     var url: URL
     var token: String
     /// True for a session from signing in with the account. Nothing for a token made on a computer, as phones used before.
     var signedIn: Bool?
-    /// Cancels every token and session named "iphone". Each Navi has its own.
-    var revokeCommand: String { url.host() == URL(string: Self.hosted)?.host() ? "pnpm navi:hosted token prod revoke iphone" : "pnpm navi:token revoke iphone" }
+    /// Cancels every token and session with this device's name. Each Navi has its own.
+    var revokeCommand: String { "pnpm \(url.host() == URL(string: Self.hosted)?.host() ? "navi:hosted token prod" : "navi:token") revoke \(Connection.device)" }
     static func signOutMessage(_ connection: Connection?) -> String {
+        #if os(macOS)
+        let message = "This removes the saved tasks and reminders from this Mac, and anything typed but not saved. Your data in Navi stays."
+        let made = "This Mac was connected with a token."
+        #else
         let message = "This removes the saved tasks and reminders from this phone. Your data in Navi stays."
+        let made = "This phone was paired with a code."
+        #endif
         guard let connection, connection.signedIn != true else { return message }
-        return message + " This phone was paired with a code. To cancel that too, run \(connection.revokeCommand) on your computer."
+        return message + " \(made) To cancel that too, run \(connection.revokeCommand) on your computer."
     }
 
     init?(address: String, token: String) {
@@ -28,8 +40,8 @@ enum NaviError: LocalizedError, Equatable {
     case notConnected, unreachable, unauthorized, conflict, noMemory, rejected(String), unexpected(String)
 
     #if os(macOS)
-    private static let signedOut = "This device's access was revoked or is wrong. Pair it again in Settings."
-    private static let notSignedIn = "Connect to Navi in Settings first."
+    private static let signedOut = "You're signed out of Navi. Sign in again."
+    private static let notSignedIn = "Sign in to Navi first."
     #else
     private static let signedOut = "You're signed out of Navi. Sign in again on your iPhone." // the watch shows these too
     private static let notSignedIn = "Sign in to Navi on your iPhone first."
@@ -37,7 +49,7 @@ enum NaviError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notConnected: Self.notSignedIn
-        case .unreachable: "Can't reach Navi. Check your internet connection, and Tailscale if you use it, then try again."
+        case .unreachable: "Can't reach Navi. Check your internet connection, then try again."
         case .unauthorized: Self.signedOut
         case .conflict: "This was changed somewhere else, so nothing was saved. You're now seeing the latest version. Try again."
         case .noMemory: "This Navi doesn't have memory yet. Update Navi where it runs, then try again."

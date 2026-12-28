@@ -136,11 +136,14 @@ test("an app sign-in that took too long goes back to the app, not to the website
   expect(back.headers.get("location")).toBe("navi://signed-in?problem=expired");
   expect(back.headers.get("cache-control")).toBe("no-store");
 });
-test("only the app's own names are used in the change history", async () => {
-  for (const [device, name] of [["mac", "mac"], ["iphone", "iphone"], ["claude.ai", "web"], [undefined, "web"], [7, "web"]] as const) {
+test("only the iPhone and Mac apps get a session here, each under its own name", async () => {
+  for (const device of ["mac", "iphone"]) {
     const { token } = await (await send({ code: await codeFor(), verifier, device })).json();
-    expect(await check(token), String(device)).toMatchObject({ name });
+    expect(await check(token), device).toMatchObject({ name: device });
   }
+  // A "web" session may manage access tokens, so this must never make one.
+  for (const device of ["web", "claude.ai", "Mac", undefined, 7, ["mac"]]) expect((await send({ code: await codeFor(), verifier, device })).status, String(device)).toBe(400);
+  expect(await tokens()).toHaveLength(2);
 });
 test("an app stays signed in while it is used, and not 90 days after that", async () => {
   vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });

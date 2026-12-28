@@ -6,11 +6,6 @@ import Foundation
 struct SignIn: Sendable {
     /// What the page answers to: `navi://signed-in?code=…&state=…`. Only the sheet hears it, so the app does not register it.
     static let scheme = "navi"
-    #if os(macOS)
-    static let device = "mac"
-    #else
-    static let device = "iphone"
-    #endif
     let site: URL
     let verifier = random(), state = random()
 
@@ -36,7 +31,7 @@ struct SignIn: Sendable {
         struct Answer: Decodable { var token: String?; var problem: String? }
         var request = Self.request("POST", site)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(["code": code, "verifier": verifier, "timeZone": TimeZone.current.identifier, "device": Self.device])
+        request.httpBody = try JSONEncoder().encode(["code": code, "verifier": verifier, "timeZone": TimeZone.current.identifier, "device": Connection.device])
         let (data, _) = try await Self.send(request, configuration)
         let answer = try? JSONDecoder().decode(Answer.self, from: data)
         guard var connection = Connection(address: site.appending(path: "api/mcp").absoluteString, token: answer?.token ?? "") else { throw Self.failure(answer?.problem) }
@@ -52,7 +47,7 @@ struct SignIn: Sendable {
         request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
         return (try? await send(request, configuration))?.1 == 200
     }
-    static let leftOpen = "You're signed out here, but Navi couldn't be reached to end the session. It ends by itself after 90 days. To end it now, run pnpm navi:hosted token prod revoke \(device) on your computer."
+    static let leftOpen = "You're signed out here, but Navi couldn't be reached to end the session. It ends by itself after 90 days. To end it now, run pnpm navi:hosted token prod revoke \(Connection.device) on your computer."
 
     static let cancelled = NaviError.rejected("Sign-in was cancelled.")
     private static func failure(_ problem: String?) -> NaviError {

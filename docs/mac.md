@@ -6,23 +6,26 @@ It has Today, Tasks, Notes and Memory, and quick add in the menu bar. There is n
 
 ## Install it
 
-You need Xcode. From the repo root:
+Install **TestFlight** from the Mac App Store, sign in with the Apple Account that was invited, and install Navi Wired there. TestFlight also brings updates. A build stops working after 90 days, so upload a new one before then.
+
+Or build it yourself with Xcode, from the repo root:
 
     xcodebuild -project mac/Navi.xcodeproj -scheme Navi -configuration Release -derivedDataPath mac/build build
     ditto mac/build/Build/Products/Release/Navi.app /Applications/Navi.app
 
-It is signed for this Mac only. Sending it to another Mac needs an Apple Developer Program account and notarisation, which isn't set up. To sign with your own team, see `mac/Config/Base.xcconfig`.
+That copy is signed for this Mac only. To sign with your own team, see `mac/Config/Base.xcconfig`.
 
-## Pair it
+## Sign in
 
-The Mac must be on your tailnet. On the Mac that runs Navi:
+Press **Sign In** and use the same account as on [the website](https://navi.emmajsadams.com). The page opens in your browser, in a private window if the browser has them for this. The Mac needs only an internet connection. It gets its own session, named `mac` in the change history. The session is kept in this Mac's Keychain and lasts as long as the app is used at least once every 90 days. [How it works](authentication-setup.md#the-iphone-and-mac-apps).
 
-    pnpm navi:share               # once
-    pnpm navi:token create mac    # prints an address and a token
+**Sign Out…**, in Settings, ends the session and removes the saved tasks and reminders from the Mac. If the session ends some other way, the saved tasks and anything you were typing stay, and the app offers **Sign In**. To shut out a lost Mac, run `pnpm navi:hosted token prod revoke mac`, which ends every session and token with that name.
 
-Copy everything it prints and press **Paste** in the app. The token is kept in this Mac's Keychain. Cancel it with `pnpm navi:token revoke mac`.
+A Mac connected with a token by an older version keeps working until you sign out. The app can no longer be connected with a token, or to a Navi running on a Mac.
 
-After you rebuild the app, macOS may ask whether the new copy can use the saved token, because a build signed only for this Mac has no lasting identity. Choose **Always Allow**. If you refused, Navi can't replace or remove the old token: delete the `com.emmajsadams.navi` item in Keychain Access, then pair again.
+**Coming from a copy you built before TestFlight:** quit it and delete it from Applications first, so only one Navi sends reminders. macOS asks again whether Navi may send notifications. Choose **Allow**, or reminders stay silent. Tasks appear after the first sync.
+
+If you change between the TestFlight copy and one you built, macOS may ask whether the new copy can use the saved session. Choose **Always Allow**. If you refused, Navi can't replace or remove the old one: delete the `com.emmajsadams.navi` item in Keychain Access, then sign in again.
 
 ## Reminders
 
@@ -48,6 +51,14 @@ What every AI connected to Navi knows about you ([how it works](mcp.md#memory)).
 | Undo marking as done | ⌘Z |
 | Edit the open note | ⌘E |
 | Next or previous in a list | ↓, ↑ |
+
+## TestFlight
+
+The app is called Navi Wired in App Store Connect, beside the iPhone app. To upload what is on `main`:
+
+    ASC_KEY_ID=… ASC_ISSUER_ID=… mac/testflight.sh
+
+It works like [the iPhone's](ios.md#testflight), needs the same key and team file, and takes `--check` to stop before the upload.
 
 ## Tests
 

@@ -48,7 +48,7 @@ The app is called Navi Wired in App Store Connect and Navi on the phone. The wat
 ASC_KEY_ID=… ASC_ISSUER_ID=… ios/testflight.sh
 ```
 
-It builds from a fresh copy of the commit, signs it, checks the signatures, and only then uploads. Add `--check` to stop before the upload; that works from any branch, but Apple may still create a certificate or profile. The build number is the number of commits, so every merge gets a higher one. These builds are for internal testing only and can't be sent to the App Store.
+It builds from a fresh copy of the commit, signs it, checks the signatures, and only then uploads. Add `--check` to stop before the upload; that works from any branch, but Apple may still create a certificate or profile. The build number is the number of commits, so every merge gets a higher one. The Mac app has [its own script](mac.md#testflight). These builds are for internal testing only and can't be sent to the App Store.
 
 It needs, once per Mac and never in the repository:
 

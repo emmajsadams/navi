@@ -17,33 +17,26 @@ struct SignInView: View {
     }
 }
 
-/// Opens the website's sign-in in Apple's own sheet, which leaves nobody signed in there afterwards.
+/// Opens the website's sign-in. What goes wrong is said under the button.
 struct SignInButton: View {
     @Environment(Store.self) private var store
     @Environment(\.webAuthenticationSession) private var browser
-    @State private var working = false
     @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button(action: signIn) {
-                Text(working ? "Signing in…" : "Sign in").bold().foregroundStyle(Color(.background)).frame(maxWidth: .infinity)
-            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(working)
+                Text(store.isSigningIn ? "Signing in…" : "Sign in").bold().foregroundStyle(Color(.background)).frame(maxWidth: .infinity)
+            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(store.isSigningIn)
             if let problem {
                 Label { Text(problem) } icon: { Image(systemName: "exclamationmark.circle").foregroundStyle(Color(.overdue)) }.font(.footnote)
             }
         }
     }
     private func signIn() {
-        working = true; problem = nil
+        problem = nil
         Task {
-            do {
-                try await store.signIn { page in
-                    do { return try await browser.authenticate(using: page, callbackURLScheme: SignIn.scheme, preferredBrowserSession: .ephemeral) }
-                    catch ASWebAuthenticationSessionError.canceledLogin { throw SignIn.cancelled }
-                }
-            } catch is CancellationError {} catch { problem = error.localizedDescription }
-            working = false
+            do { try await store.signIn(with: browser) } catch is CancellationError {} catch { problem = error.localizedDescription }
         }
     }
 }

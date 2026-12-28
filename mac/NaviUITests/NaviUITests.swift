@@ -174,6 +174,39 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Not saved"].firstMatch.waitForExistence(timeout: 5), "the window came back with the unsaved text")
     }
 
+    @MainActor func testSignOutAndInAgain() {
+        start()
+        app.typeKey(",", modifierFlags: .command)
+        app.buttons["Sign Out…"].click()
+        let confirm = app.sheets.buttons["Sign Out"].firstMatch // the Touch Bar has one too
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        shot("sign-out")
+        confirm.click()
+        XCTAssertTrue(app.staticTexts["Sign in to Navi"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields.firstMatch.exists || app.secureTextFields.firstMatch.exists, "no address or token to fill in")
+        app.typeKey("w", modifierFlags: .command) // Settings
+        shot("sign-in")
+        app.windows.buttons["Sign In"].firstMatch.click()
+        XCTAssertTrue(app.buttons["task-2"].waitForExistence(timeout: 5))
+    }
+    @MainActor func testAnEndedSessionKeepsTheListAndOffersSignIn() {
+        start("-session-ended", "YES")
+        app.typeKey("r", modifierFlags: .command)
+        XCTAssertTrue(app.windows.buttons["Sign In"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["task-2"].exists)
+        shot("session-ended")
+        // A sheet covers that button, so it has its own.
+        app.typeKey("n", modifierFlags: .command)
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        title(in: sheet).click(); title(in: sheet).typeText("Buy stamps")
+        XCTAssertTrue(sheet.buttons["Sign In"].exists)
+        shot("session-ended-sheet")
+        sheet.buttons["Sign In"].click()
+        XCTAssertTrue(sheet.buttons["Sign In"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(title(in: sheet).value as? String, "Buy stamps")
+    }
+
     @MainActor func testScreenshotsInLightAndDark() {
         for look in ["light", "dark"] {
             start("-appearance", look)

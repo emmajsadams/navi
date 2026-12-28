@@ -10,6 +10,8 @@ export type Backup = { tables: Map<string, Map<string, string>>; contents: Map<s
 const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sorted(v)])) : value;
 /** Counters that move on every request, including the ones made while checking a move. */
 const MOVING: Record<string, string[]> = { accessTokens: ["lastUsedAt"], calendarFeeds: ["lastUsedAt"] };
+/** An app's session also moves its end each time it is used (convex/tokens.ts). A browser's session and a device token keep theirs. */
+const moves = (table: string, row: Row, field: string) => MOVING[table]?.includes(field) || (table === "accessTokens" && field === "expiresAt" && row.account !== undefined && row.name !== "web");
 const readRows = (file: string) => existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Row) : [];
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
@@ -23,7 +25,7 @@ export function readBackup(path: string): Backup {
       if (name.startsWith("_") || name === "tokenUse" || !existsSync(join(dir, name, "documents.jsonl"))) continue;
       const found = readRows(join(dir, name, "documents.jsonl"));
       if (name === "files") for (const row of found) expected.set(String(row.storageId), String(row.hash));
-      tables.set(name, new Map(found.map((row) => [row._id, JSON.stringify(sorted(Object.fromEntries(Object.entries(row).filter(([k]) => !MOVING[name]?.includes(k)))))])));
+      tables.set(name, new Map(found.map((row) => [row._id, JSON.stringify(sorted(Object.fromEntries(Object.entries(row).filter(([k]) => !moves(name, row, k)))))])));
     }
     // Stored files are named after their id, with an extension.
     const storage = join(dir, "_storage");
