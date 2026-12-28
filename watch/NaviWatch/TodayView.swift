@@ -136,7 +136,7 @@ private struct ConnectView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Connect on your iPhone").font(.headline).foregroundStyle(.primaryText)
-                Text("Open Navi on your iPhone and connect it there. Your tasks then show up here.").foregroundStyle(.secondaryText)
+                Text("Open Navi on your iPhone and sign in there. Your tasks then show up here.").foregroundStyle(.secondaryText)
                 if let problem = store.problem { Text(problem).font(.footnote).foregroundStyle(.overdue) }
                 Button("Try again") { Task { await store.refresh() } }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)

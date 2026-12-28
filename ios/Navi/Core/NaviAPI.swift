@@ -1,24 +1,19 @@
 import Foundation
 
 struct Connection: Codable, Equatable, Sendable {
-    /// Filled in when connecting by hand. Pairing brings its own address, so a Navi running elsewhere works too.
     static let hosted = "https://navi.emmajsadams.com/api/mcp"
     var url: URL
     var token: String
-    /// Cancels a phone paired as "iphone", as the setup steps say. Each Navi has its own tokens.
+    /// True for a session from signing in with the account. Nothing for a token made on a computer, as phones used before.
+    var signedIn: Bool?
+    /// Cancels every token and session named "iphone". Each Navi has its own.
     var revokeCommand: String { url.host() == URL(string: Self.hosted)?.host() ? "pnpm navi:hosted token prod revoke iphone" : "pnpm navi:token revoke iphone" }
-    static func disconnectMessage(_ connection: Connection?) -> String {
-        let message = "This removes the saved tasks, reminders and access token from this phone. Your data in Navi stays."
-        guard let connection else { return message }
-        return message + " To cancel the token itself, run \(connection.revokeCommand) on your computer."
+    static func signOutMessage(_ connection: Connection?) -> String {
+        let message = "This removes the saved tasks and reminders from this phone. Your data in Navi stays."
+        guard let connection, connection.signedIn != true else { return message }
+        return message + " This phone was paired with a code. To cancel that too, run \(connection.revokeCommand) on your computer."
     }
 
-    /// Reads the link in the QR code from `pnpm navi:hosted token prod pair <name>`.
-    init?(link: URL) {
-        guard link.scheme == "navi", link.host() == "connect",
-              let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
-        self.init(address: items.first { $0.name == "url" }?.value ?? "", token: items.first { $0.name == "token" }?.value ?? "")
-    }
     init?(address: String, token: String) {
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines), token = token.trimmingCharacters(in: .whitespacesAndNewlines)
         // HTTPS only: the token gives full access to everything in Navi.
@@ -32,11 +27,18 @@ struct Connection: Codable, Equatable, Sendable {
 enum NaviError: LocalizedError, Equatable {
     case notConnected, unreachable, unauthorized, conflict, noMemory, rejected(String), unexpected(String)
 
+    #if os(macOS)
+    private static let signedOut = "This device's access was revoked or is wrong. Pair it again in Settings."
+    private static let notSignedIn = "Connect to Navi in Settings first."
+    #else
+    private static let signedOut = "You're signed out of Navi. Sign in again on your iPhone." // the watch shows these too
+    private static let notSignedIn = "Sign in to Navi on your iPhone first."
+    #endif
     var errorDescription: String? {
         switch self {
-        case .notConnected: "Connect to Navi in Settings first."
+        case .notConnected: Self.notSignedIn
         case .unreachable: "Can't reach Navi. Check your internet connection, and Tailscale if you use it, then try again."
-        case .unauthorized: "This device's access was revoked or is wrong. Pair it again in Settings."
+        case .unauthorized: Self.signedOut
         case .conflict: "This was changed somewhere else, so nothing was saved. You're now seeing the latest version. Try again."
         case .noMemory: "This Navi doesn't have memory yet. Update Navi where it runs, then try again."
         case .rejected(let message): message

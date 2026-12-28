@@ -8,7 +8,7 @@ Through the iPhone app. The watch doesn't reach Navi by itself. It asks the iPho
 
 - **Changes need the iPhone** nearby, with an internet connection. A change that fails says so. A new task that didn't get through stays at the top of the list, so you can try again without making a duplicate. It is lost if the watch app closes first.
 - **Away from the iPhone** the last list stays readable and says how old it is.
-- **Disconnecting the iPhone app** also clears the watch, as soon as the two can talk.
+- **Signing out of the iPhone app** also clears the watch, as soon as the two can talk.
 
 The iPhone sends its tasks after each sync. watchOS decides when to deliver them to a closed app, so the complication can lag. It moves on at midnight by itself.
 

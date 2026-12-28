@@ -2,7 +2,7 @@
 
 Navi has one owner. Every way in ends as an identity Navi signs with its own key. Convex verifies it, and every query and mutation takes the owner from it, never from the request.
 
-- **Account:** the hosted web app, and MCP clients such as Claude and ChatGPT. Described below.
+- **Account:** the hosted web app, the iPhone app, and MCP clients such as Claude and ChatGPT. Described below.
 - **Device token** from `pnpm navi:token`, checked by hash on every request. See [mcp.md](mcp.md) and [web.md](web.md).
 - **Local MCP (stdio):** signs short-lived tokens with `.navi/signing-key.pem`. See [mcp.md](mcp.md).
 - **Calendar feed:** its own read-only secret link. See [web.md](web.md).
@@ -26,6 +26,17 @@ Only the account that signed in last counts as the admin. Signing in with a seco
 - **Changing `NAVI_ADMIN_EMAIL`** stops the old account's sessions and connectors from their next request. Sign in as the new admin straight away: until then, changing the setting back would let unused ones work again.
 - **Changing the email address of an account in Clerk** is noticed only when that account next signs in. To shut it out at once, change `NAVI_ADMIN_EMAIL` too.
 - **Device tokens** are separate and keep working through all of this. Revoke them yourself.
+
+## The iPhone and Mac apps
+
+The apps use the website's sign-in, so Clerk needs no extra setup and the apps contain none of its code.
+
+1. The app makes a random proof and a random `state`, keeps both, and opens `/api/session/start?app=<SHA-256 of the proof>&state=<state>` in Apple's sign-in sheet. The sheet is private: it doesn't know who is signed in to Safari, and forgets everything when it closes.
+2. The website sends the sheet to the sign-in service, which always asks who it is. A short-lived cookie marks that this sheet came this way.
+3. `/api/session/callback` hands the one-time code to the app as `navi://signed-in?code=…&state=…`. It never puts a token in an address. Without the cookie it refuses, so another app can't go to the sign-in service directly and skip being asked.
+4. The app checks the `state`, then sends the code and its proof to `POST /api/session/app`. The sign-in service refuses the code without the proof. The database checks the account as it does for a browser and gives the app its own token.
+
+The session is named `iphone` or `mac`. Each use moves its end to 90 days later; a browser's session ends on the day it was given, because a browser may be shared. **Sign out** calls `DELETE /api/session/app`. If that fails, the app forgets the token anyway and says the session is still open. `pnpm navi:hosted token prod revoke iphone` ends it.
 
 ## Connectors
 

@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { issuerUrl } from "./account";
 import { describeFailure } from "./log";
 import { siteUrl, TOKEN } from "./setup";
@@ -20,6 +21,37 @@ export async function endpoints(issuer: string) {
   // The sign-in code is sent here, so it must be the same service.
   if (found.issuer !== issuer || [found.authorization_endpoint, found.token_endpoint].some((e) => new URL(e).origin !== issuer)) throw new Error("Unexpected sign-in service");
   return found;
+}
+/** What `random` makes, and what an app must send: 32 random bytes, or the SHA-256 of a proof. */
+export const NONCE = /^[A-Za-z0-9_-]{43}$/;
+/** Starts the state of a sign-in begun by the iPhone or Mac app. A browser's own state never has a dot. */
+export const APP = "app.";
+/** Kept in the sheet while the app's sign-in runs: the state sent to the account service, and the one the app sent.
+ *  Without it, another app could skip /start, which always asks who it is, and get a code from a browser that is still signed in. */
+export const APP_PENDING = "navi_app_sign_in";
+/** Back to the app, from Apple's sign-in sheet. Never with a token: other apps can ask to open these addresses too. */
+export const toApp = (result: { code: string } | { problem: string }, state?: string) =>
+  new NextResponse(null, { status: 302, headers: { location: `navi://signed-in?${new URLSearchParams({ ...result, ...(state ? { state } : {}) })}`, "cache-control": "no-store" } });
+
+export type Problem = "expired" | "account" | "service" | "off";
+/** Swaps the one-time code for a Navi session. The account service checks the proof, and the database checks who it was. */
+export async function finishSignIn({ origin, code, verifier, timeZone, device }: { origin: string; code: string; verifier: string; timeZone: unknown; device?: unknown }): Promise<{ token: string; expiresAt: number } | { problem: Problem }> {
+  const settings = signInSettings();
+  if (!settings || !siteUrl()) return { problem: "off" };
+  const failed = (what: string, problem: Problem = "service") => { console.error(`[navi] sign-in failed: ${what}`); return { problem }; };
+  try {
+    const exchanged = await fetch((await endpoints(settings.issuer)).token_endpoint, {
+      method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000), headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: String(new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier, client_id: settings.client, redirect_uri: `${origin}/api/session/callback` })),
+    });
+    const { id_token: idToken, error } = ((await exchanged.json().catch(() => null)) ?? {}) as { id_token?: string; error?: string };
+    if (!exchanged.ok || !idToken) return failed(`the account service answered ${exchanged.status}`, error === "invalid_grant" ? "expired" : "service");
+    const answer = await fetch(`${siteUrl()}/session`, { method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20_000), headers: { "content-type": "application/json" }, body: JSON.stringify({ idToken, timeZone, device }) });
+    if (answer.status === 403) return { problem: "account" };
+    if (answer.status === 503) return failed("the database answered 503", "off");
+    const { token = "", expiresAt = 0 } = answer.ok ? ((await answer.json()) as { token?: string; expiresAt?: number }) : {};
+    return TOKEN.test(token) ? { token, expiresAt } : failed(`the database answered ${answer.status}`);
+  } catch (cause) { return failed(describeFailure(cause)); }
 }
 /** Says that signing out failed, in the log only. */
 export const signOutFailed = (cause: unknown) => { console.error(`[navi] sign-out failed: ${typeof cause === "number" ? `status ${cause}` : describeFailure(cause)}`); return false; };

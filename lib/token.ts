@@ -12,10 +12,6 @@ export function dateIn(timeZone: string, now = new Date()) {
 export async function sha256(text: string) {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-/** Opens the iOS app with a connection filled in. Read by Connection(link:) in ios/Navi/Core/NaviAPI.swift. */
-export function pairingLink(url: string, token: string) {
-  return `navi://connect?${new URLSearchParams({ url, token })}`;
-}
 /** Signs a browser in. The token sits after #, which browsers never send to a server. Read by components/sign-in.tsx. */
 export const signInLink = (origin: string, token: string) => `${origin}/sign-in#${token}`;
 type Handlers = Record<string, { Proxy?: string }>;

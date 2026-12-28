@@ -14,9 +14,9 @@ struct NaviApp: App {
             // By name: `.accentColor` came out in the system's blue on iOS 26.
             RootView().environment(store).tint(Color(.accent))
                 .preferredColorScheme(Self.demoLook)
-                .onOpenURL { link in
-                    if let connection = Connection(link: link) { store.pendingConnection = connection }
-                    else { store.failure = "That is not a valid Navi pairing code. Make a new one with pnpm navi:hosted token prod pair iphone." }
+                .onChange(of: store.isEditing) { _, editing in
+                    // "-tap-reminder" with sample data, for tests: a reminder tapped while an editor is open.
+                    if editing, store.isDemo, CommandLine.arguments.contains("-tap-reminder") { Task { try? await Task.sleep(for: .seconds(3)); store.openedTask = "3" } }
                 }
         }
         .onChange(of: phase) { _, now in

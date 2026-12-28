@@ -134,11 +134,11 @@ const feed = httpAction(async (ctx, request) => {
   });
 });
 
-/** The web app's server calls this after someone signs in with an account. */
+/** The web app's server calls this after someone signs in with an account, in a browser or in one of Navi's own apps, which say which `device` they are. */
 const signIn = httpAction(async (ctx, request) => {
   const settings = accounts();
   if (!settings) return json(503, { error: "Signing in with an account is off" });
-  const { idToken, timeZone } = ((await request.json().catch(() => null)) ?? {}) as { idToken?: unknown; timeZone?: unknown };
+  const { idToken, timeZone, device } = ((await request.json().catch(() => null)) ?? {}) as { idToken?: unknown; timeZone?: unknown; device?: unknown };
   const person = typeof idToken === "string" && idToken.length < 10_000 ? await personFrom(idToken, settings) : null;
   if (!person) return json(401, { error: "That sign-in is not valid" });
   if (!person.allowed) await ctx.runMutation(internal.tokens.refused, { issuer: settings.issuer, subject: person.subject });
@@ -146,7 +146,7 @@ const signIn = httpAction(async (ctx, request) => {
   let zone = "UTC";
   try { zone = new Intl.DateTimeFormat("en-US", { timeZone: String(timeZone) }).resolvedOptions().timeZone; } catch { /* keep UTC */ }
   const token = `navi_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "")}`;
-  const expiresAt = await ctx.runMutation(internal.tokens.signedIn, { hash: await sha256(token), issuer: settings.issuer, subject: person.subject, email: person.email, timeZone: zone });
+  const expiresAt = await ctx.runMutation(internal.tokens.signedIn, { hash: await sha256(token), issuer: settings.issuer, subject: person.subject, email: person.email, timeZone: zone, name: device === "iphone" || device === "mac" ? device : "web" });
   return json(200, { token, expiresAt });
 });
 const signOut = httpAction(async (ctx, request) => {

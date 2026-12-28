@@ -198,26 +198,20 @@ final class NaviUITests: XCTestCase {
         alert.buttons["OK"].tap()
     }
 
-    /// Tapping a notification goes through the same gate, and cannot be done from here.
+    /// "-tap-reminder" acts as a reminder tapped just after an editor opens. A real notification can't be tapped from here.
     @MainActor func testNothingInterruptsAnOpenEditor() {
-        start("-demo")
+        start("-demo", "-tap-reminder")
         XCTAssertTrue(app.buttons["Add task"].waitForExistence(timeout: 20))
         app.buttons["Add task"].tap()
         let title = app.descendants(matching: .any)["title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.tap(); title.typeText("Buy stamps")
-        // Through the system, as a scanned code would be: app.open would restart Navi and close the editor.
-        XCUIDevice.shared.system.open(URL(string: "navi://connect?url=https://navi.test/mcp&token=navi_" + String(repeating: "a", count: 43))!)
-        let ask = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
-        if ask.waitForExistence(timeout: 5) { ask.tap() } // iOS may check first
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        let question = app.alerts["Connect to this Navi?"]
-        XCTAssertFalse(question.waitForExistence(timeout: 4))
+        Thread.sleep(forTimeInterval: 6) // the reminder is tapped during this
         XCTAssertEqual(title.value as? String, "Buy stamps")
         app.buttons["Cancel"].tap()
         app.buttons["Discard"].firstMatch.tap()
-        XCTAssertTrue(question.waitForExistence(timeout: 5))
-        question.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Edit task"].waitForExistence(timeout: 10), "Then the reminder's task opens")
+        XCTAssertEqual(title.value as? String, "Return library books")
     }
 
     /// Runs only on a phone that folds, such as iPhone Duo.
@@ -384,12 +378,39 @@ final class NaviUITests: XCTestCase {
         XCTAssertEqual(fact.value as? String, "Lives in Leeds")
     }
 
-    @MainActor func testUnpairedPhoneExplainsHowToConnect() {
+    @MainActor func testSigningInIsOneButton() {
         start()
-        XCTAssertTrue(app.staticTexts["Connect to your Navi"].waitForExistence(timeout: 20))
-        XCTAssertFalse(app.buttons["Connect"].isEnabled)
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Tailscale")).firstMatch.exists)
-        XCTAssertEqual(app.textFields["Address"].value as? String, "https://navi.emmajsadams.com/api/mcp")
-        shot("8-connect")
+        let button = app.buttons["Sign in"]
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        XCTAssertEqual(app.buttons.count, 1)
+        XCTAssertEqual(app.textFields.count + app.secureTextFields.count, 0)
+        for word in ["token", "pnpm", "Camera"] { XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", word)).firstMatch.exists, word) }
+        shot("8-sign-in")
+    }
+
+    @MainActor func testAnEndedSessionOffersSignInAndKeepsTheTasks() {
+        start("-demo", "-session-ended")
+        XCTAssertTrue(app.staticTexts["Send the invoice"].waitForExistence(timeout: 20))
+        tab("Settings").tap()
+        app.buttons["Sync now"].tap()
+        XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 10))
+        tab("Today").tap()
+        XCTAssertTrue(app.staticTexts["Send the invoice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Sign in"].exists)
+        shot("session-ended")
+    }
+
+    @MainActor func testSigningOut() {
+        start("-demo")
+        XCTAssertTrue(app.staticTexts["Send the invoice"].waitForExistence(timeout: 20))
+        tab("Settings").tap()
+        app.buttons["Sign out of this phone"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Your data in Navi stays")).firstMatch.waitForExistence(timeout: 5))
+        shot("sign-out")
+        app.buttons["Sign out"].firstMatch.tap()
+        let again = app.buttons["Sign in"]
+        XCTAssertTrue(again.waitForExistence(timeout: 10))
+        again.tap()
+        XCTAssertTrue(app.staticTexts["Send the invoice"].waitForExistence(timeout: 10), "Signing in opens Today, not where the last person left off")
     }
 }

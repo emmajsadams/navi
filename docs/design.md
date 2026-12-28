@@ -51,6 +51,10 @@ In an Xcode colour set, write a full component as `"1.000"`. Xcode reads `"1"` a
 - iPhone and Watch use the system font and standard controls, so text size and accessibility settings work.
 - On an open iPhone Duo, lists sit beside what they open ([#32](https://github.com/emmajsadams/navi/issues/32)).
 
+## Signing in
+
+One panel with the wires from the icon, a short line, and one button: **Sign in**. No address, token or setup steps. What went wrong is written under the button, not in an alert. When a session ends, the same button appears under the message above the list, and the list stays.
+
 ## Words
 
 Plain and short. Screens are called Today, Tasks, Notes, Memory, Calendar and Settings, not names from the show. An error says what went wrong and what to do.

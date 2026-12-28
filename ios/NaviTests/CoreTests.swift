@@ -39,10 +39,13 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(used.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" }?["NSPrivacyAccessedAPITypeReasons"] as? [String], ["CA92.1"])
         // Tasks and notes are kept on the hosted Navi, which Apple counts as collecting them.
         let kept = try XCTUnwrap(info["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
-        XCTAssertEqual(kept.map { $0["NSPrivacyCollectedDataType"] as? String }, ["NSPrivacyCollectedDataTypeOtherUserContent"])
-        XCTAssertEqual(kept.first?["NSPrivacyCollectedDataTypeLinked"] as? Bool, true)
-        XCTAssertEqual(kept.first?["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
-        XCTAssertEqual(kept.first?["NSPrivacyCollectedDataTypePurposes"] as? [String], ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
+        // Signing in keeps the account's address and id there too.
+        XCTAssertEqual(kept.map { $0["NSPrivacyCollectedDataType"] as? String }, ["NSPrivacyCollectedDataTypeOtherUserContent", "NSPrivacyCollectedDataTypeEmailAddress", "NSPrivacyCollectedDataTypeUserID"])
+        for type in kept {
+            XCTAssertEqual(type["NSPrivacyCollectedDataTypeLinked"] as? Bool, true)
+            XCTAssertEqual(type["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
+            XCTAssertEqual(type["NSPrivacyCollectedDataTypePurposes"] as? [String], ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
+        }
     }
 
     /// The wrong command would leave this phone's token working, or cancel another device's.
@@ -50,17 +53,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Connection(address: Connection.hosted, token: secret)?.revokeCommand, "pnpm navi:hosted token prod revoke iphone")
         XCTAssertEqual(Connection(address: Connection.hosted + "/", token: secret)?.revokeCommand, "pnpm navi:hosted token prod revoke iphone")
         XCTAssertEqual(Connection(address: "https://mac.example.ts.net:8447/mcp", token: secret)?.revokeCommand, "pnpm navi:token revoke iphone")
-        XCTAssertFalse(Connection.disconnectMessage(nil).contains("To cancel the token"), "Sample data has no token to cancel")
-        XCTAssertTrue(Connection.disconnectMessage(Connection(address: Connection.hosted, token: secret)).contains("run pnpm navi:hosted token prod revoke iphone on your computer"))
-    }
-
-    func testPairingLink() {
-        let good = Connection(link: URL(string: "navi://connect?url=https%3A%2F%2Fmac.example.ts.net%3A8447%2Fmcp&token=\(secret)")!)
-        XCTAssertEqual(good?.url.absoluteString, "https://mac.example.ts.net:8447/mcp")
-        XCTAssertEqual(good?.token, secret)
-        for bad in ["navi://connect?url=http%3A%2F%2Fx%2Fmcp&token=\(secret)", "navi://connect?url=https%3A%2F%2Fx&token=nope", "navi://other?url=https%3A%2F%2Fx&token=\(secret)", "https://connect?url=https%3A%2F%2Fx&token=\(secret)"] {
-            XCTAssertNil(Connection(link: URL(string: bad)!), bad)
-        }
     }
 
     func testDraftSendsOnlyWhatChanged() {
