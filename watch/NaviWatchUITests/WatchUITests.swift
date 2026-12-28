@@ -75,7 +75,8 @@ final class WatchUITests: XCTestCase {
         // Xcode starts the paired iPhone if there is one. The app then waits up to 34 seconds for an answer, and says none came.
         XCTAssertTrue(app.staticTexts["Connect on your iPhone"].waitForExistence(timeout: 60))
         let problem = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Can't reach your iPhone", "Your iPhone didn't answer")
-        XCTAssertTrue(app.staticTexts.matching(problem).firstMatch.waitForExistence(timeout: 20))
+        // The app may ask again just then, which hides the message for up to 34 seconds.
+        XCTAssertTrue(app.staticTexts.matching(problem).firstMatch.waitForExistence(timeout: 45))
         shot("6-connect")
     }
 

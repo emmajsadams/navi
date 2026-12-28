@@ -85,7 +85,11 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -version
-          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse | .[].value[] | select(.name | startswith("Apple Watch"))][0].udid')
+          # A watch of its own. The one GitHub sets up is paired, so an iPhone simulator starts with it: that overloads the machine,
+          # and the app has gone missing in the middle of tests. No test here needs an iPhone. See issue 64.
+          read -r type runtime < <(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse | .[] | .key as $runtime | .value[] | select(.name | startswith("Apple Watch")) | "\(.deviceTypeIdentifier) \($runtime)"][0]')
+          id=$(xcrun simctl create "Navi Watch" "$type" "$runtime")
+          echo "WATCH=$id" >> "$GITHUB_ENV"
           xcodebuild build-for-testing -quiet -project ios/Navi.xcodeproj -scheme NaviWatch -destination "id=$id" -derivedDataPath ios/build
           xcrun simctl bootstatus "$id" -b
           # A new simulator is busy for minutes after it starts, and drops taps and launches meanwhile. Wait until the machine is calm.
@@ -96,6 +100,19 @@ jobs:
             sleep 10
           done
           xcodebuild test-without-building -project ios/Navi.xcodeproj -scheme NaviWatch -destination "id=$id" -derivedDataPath ios/build -resultBundlePath ios/build/tests.xcresult | grep -E "error:|warning: .*swift|Test [Cc]ase|Executed|TEST|\*\*"
+      - name: Save crash reports and what the system did with the app
+        if: failure()
+        run: |
+          mkdir -p ios/build/diagnostics
+          cp ~/Library/Logs/DiagnosticReports/Navi* ios/build/diagnostics/ || echo "No crash reports"
+          xcrun simctl spawn "$WATCH" log show --style compact --last 30m --predicate 'eventMessage CONTAINS "com.emmajsadams.navi" AND process IN {"installcoordinationd", "installd", "runningboardd", "Carousel"}' > ios/build/diagnostics/system.log || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: watch-diagnostics-${{ github.sha }}-${{ github.run_attempt }}
+          path: ios/build/diagnostics
+          retention-days: 7
+          if-no-files-found: warn
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path ios/build/tests.xcresult --output-path ios/build/screenshots
