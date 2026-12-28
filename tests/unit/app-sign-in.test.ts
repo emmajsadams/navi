@@ -9,7 +9,8 @@ import { sha256 } from "../../lib/token";
 import { fakeIssuer } from "../support/issuer";
 
 // The iPhone and Mac apps signing in with the account. The database is the real code; the account service is pretend, and checks the proof as a real one does.
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined) }) }));
 const modules = import.meta.glob("../../convex/**/*.ts");
 const ISSUER = "https://accounts.test", DAY = 86_400_000;
 const base64url = (bytes: ArrayBuffer | Uint8Array) => Buffer.from(bytes as Uint8Array).toString("base64url");
@@ -18,7 +19,7 @@ let challenge: string, db: ReturnType<typeof convexTest>, idp: Awaited<ReturnTyp
 let codes: Map<string, { challenge: string; claims: object }>, down: "" | "accounts" | "database";
 beforeAll(async () => { idp = await fakeIssuer(ISSUER); challenge = base64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))); });
 beforeEach(() => {
-  db = convexTest(schema, modules); codes = new Map(); down = "";
+  db = convexTest(schema, modules); codes = new Map(); down = ""; jar.clear();
   for (const [name, value] of Object.entries({ NAVI_ADMIN_EMAIL: "owner@example.com", NAVI_SIGN_IN_ISSUER: ISSUER, NAVI_SIGN_IN_CLIENT: "navi-client", CONVEX_SITE_URL: "https://db.test", NAVI_WEB_ORIGIN: "https://navi.test", NAVI_SITE_URL: "https://db.test" })) vi.stubEnv(name, value);
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -42,26 +43,34 @@ const at = (path: string, init: RequestInit = {}) => new Request(`https://navi.t
 const send = (body: unknown) => finish(at("/api/session/app", { method: "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }));
 const check = async (token: string) => db.mutation(internal.tokens.authenticate, { hash: await sha256(token) });
 const tokens = () => db.run((ctx) => ctx.db.query("accessTokens").collect());
+/** Keeps cookies between pages, as Apple's sheet does. */
+const keep = (answer: Response) => { for (const line of answer.headers.getSetCookie()) { const [, name, value] = /^([^=]+)=([^;]*)/.exec(line)!; if (/Max-Age=0/i.test(line)) jar.delete(name); else jar.set(name, decodeURIComponent(value)); } return answer; };
+const begin = async () => keep(await start(at(`/api/session/start?app=${challenge}&state=${state}`)));
+const backWith = async (query: Record<string, string>) => keep(await callback(at(`/api/session/callback?${new URLSearchParams(query)}`)));
+const stateAt = (away: Response) => new URL(away.headers.get("location")!).searchParams.get("state")!;
 /** What the account service does once the person has signed in: a code that works once, for whoever has the proof. */
 const approve = (away: Response, claims: object = {}) => {
   const to = new URL(away.headers.get("location")!), code = `code-${codes.size}`;
   codes.set(code, { challenge: to.searchParams.get("code_challenge")!, claims });
   return { code, state: to.searchParams.get("state")! };
 };
-const codeFor = async (claims: object = {}) => approve(await start(at(`/api/session/start?app=${challenge}&state=${state}`)), claims).code;
+const codeFor = async (claims: object = {}) => approve(await begin(), claims).code;
 
 test("the app signs in with its own proof, and only the code passes through the browser", async () => {
-  const away = await start(at(`/api/session/start?app=${challenge}&state=${state}`)), to = new URL(away.headers.get("location")!);
+  const away = await begin(), to = new URL(away.headers.get("location")!);
   expect(to.origin + to.pathname).toBe(`${ISSUER}/oauth/authorize`);
   // Always asks who it is. Otherwise another app on the phone could get a code from a browser that is still signed in, with nobody noticing.
   expect(Object.fromEntries(to.searchParams)).toMatchObject({ code_challenge: challenge, code_challenge_method: "S256", redirect_uri: "https://navi.test/api/session/callback", prompt: "login" });
-  expect(away.headers.getSetCookie()).toEqual([]);
+  const [kept, ...rest] = away.headers.getSetCookie();
+  expect(rest).toEqual([]);
+  for (const part of [/^navi_app_sign_in=/, /HttpOnly/i, /Secure/i, /SameSite=lax/i, /Path=\/api\/session/i, /Max-Age=600/i]) expect(kept).toMatch(part);
+  expect(to.search, "the page can't tell anyone what the app will be asked for").not.toContain(state);
 
   const { code, state: sent } = approve(away);
-  const back = await callback(at(`/api/session/callback?${new URLSearchParams({ code, state: sent, iss: ISSUER })}`));
+  const back = await backWith({ code, state: sent, iss: ISSUER });
   expect(back.headers.get("location")).toBe(`navi://signed-in?code=${code}&state=${state}`);
   expect(back.headers.get("cache-control")).toBe("no-store");
-  expect(back.headers.getSetCookie()).toEqual([]);
+  expect(jar.size, "the mark is used up").toBe(0);
   expect(codes.has(code), "the website leaves the code for the app to use").toBe(true);
 
   const answer = await send({ code, verifier, timeZone: "Europe/Paris", device: "iphone" });
@@ -89,11 +98,9 @@ test("a request that is not from the app is refused before anything is asked of 
   expect(fetch).not.toHaveBeenCalled();
 });
 test("the app hears what went wrong", async () => {
-  const heard = async (query: Record<string, string>) => (await callback(at(`/api/session/callback?${new URLSearchParams(query)}`))).headers.get("location");
-  expect(await heard({ error: "access_denied", state: `app.${state}` })).toBe(`navi://signed-in?problem=cancelled&state=${state}`);
-  expect(await heard({ code: "c", state: `app.${state}`, iss: "https://evil.test" })).toBe(`navi://signed-in?problem=expired&state=${state}`);
-  // Not a state this app could have sent, so it goes nowhere near the app.
-  for (const odd of ["app.", "app.short", `app.${state}&x=1`]) expect(await heard({ code: "c", state: odd }), odd).toMatch(/^https:\/\/navi\.test\/sign-in\?problem=expired$/);
+  const heard = async (query: Record<string, string>) => { const sent = stateAt(await begin()); return (await backWith({ state: sent, ...query })).headers.get("location"); };
+  expect(await heard({ error: "access_denied" })).toBe(`navi://signed-in?problem=cancelled&state=${state}`);
+  expect(await heard({ code: "c", iss: "https://evil.test" })).toBe(`navi://signed-in?problem=expired&state=${state}`);
 
   const code = await codeFor();
   down = "database";
@@ -105,6 +112,21 @@ test("the app hears what went wrong", async () => {
   vi.stubEnv("NAVI_SIGN_IN_ISSUER", "");
   expect((await start(at(`/api/session/start?app=${challenge}&state=${state}`))).headers.get("location")).toBe(`navi://signed-in?problem=off&state=${state}`);
   expect((await send({ code: "c", verifier, device: "iphone" })).status).toBe(503);
+});
+test("another app can't skip the page that asks who it is, and still get a code", async () => {
+  const refused = "https://navi.test/sign-in?problem=expired";
+  // It goes to the account service itself, without asking for a login. A browser that is still signed in there gets a code at once.
+  for (const odd of [`app.${state}`, "app.", "app.short", `app.${state}&x=1`]) expect((await backWith({ code: "c", state: odd })).headers.get("location"), odd).toBe(refused);
+  // Nor with a sign-in this app started: the mark in the browser is for that one only, and works once.
+  const sent = stateAt(await begin());
+  expect((await backWith({ code: "c", state: `app.${state}` })).headers.get("location")).toBe(refused);
+  expect((await backWith({ code: "c", state: sent })).headers.get("location")).toBe(refused);
+  // Nor by using the mark a browser gets for its own sign-in, or the other way round.
+  const browser = stateAt(keep(await start(at("/api/session/start"))));
+  expect((await backWith({ code: "c", state: `app.${browser}` })).headers.get("location")).toBe(refused);
+  jar.clear();
+  const app = stateAt(await begin());
+  expect((await backWith({ code: "c", state: app.slice(4) })).headers.get("location")).toBe(refused);
 });
 test("only the app's own names are used in the change history", async () => {
   for (const [device, name] of [["mac", "mac"], ["iphone", "iphone"], ["claude.ai", "web"], [undefined, "web"], [7, "web"]] as const) {

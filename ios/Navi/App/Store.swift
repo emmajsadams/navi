@@ -31,6 +31,7 @@ final class Store {
     /// Called when the tasks or the connection change, to tell the watch.
     var onChange: (() -> Void)?
     private var api: NaviAPI?
+    private let network: () -> URLSessionConfiguration // tests answer in Navi's place
     private var writes = 0
     private var noteSearch = ""
     private var session = 0 // changes on connect and disconnect, so replies from an old connection are ignored
@@ -38,12 +39,13 @@ final class Store {
 
     var isConnected: Bool { api != nil }
 
-    init(api: NaviAPI) { isDemo = true; self.api = api }
-    init() {
+    init(api: NaviAPI) { network = { .ephemeral }; isDemo = true; self.api = api }
+    init(network: @escaping () -> URLSessionConfiguration = { .ephemeral }) {
+        self.network = network
         isDemo = CommandLine.arguments.contains("-demo")
         if isDemo { api = DemoAPI(); return }
         connection = Keychain.load()
-        api = connection.map { LiveAPI($0) }
+        api = connection.map { LiveAPI($0, configuration: network()) }
         if api != nil, let cache = Cache.load() { tasks = cache.tasks; lastSync = cache.at }
     }
 
@@ -52,7 +54,7 @@ final class Store {
     /// Saves the connection only after it has worked once.
     func connect(_ new: Connection) async throws {
         if isDemo { throw NaviError.rejected("This is sample data. Open Navi normally to sign in.") }
-        let candidate = LiveAPI(new)
+        let candidate = LiveAPI(new, configuration: network())
         let found = try await candidate.openTasks()
         try Keychain.save(new)
         Notifications.shared.clear()
@@ -63,14 +65,14 @@ final class Store {
     }
     /// Signs in with the account. `browser` shows a page and answers with the address it ends on.
     func signIn(through browser: (URL) async throws -> URL) async throws {
-        if isDemo { api = DemoAPI(); return await refresh() } // sample data has no account to ask for
+        if isDemo { session += 1; api = DemoAPI(); return await refresh() } // sample data has no account to ask for
         let signIn = SignIn()
-        let new = try await signIn.connection(code: signIn.code(from: try await browser(signIn.page)))
-        do { try await connect(new) } catch { _ = await SignIn.end(new); throw error } // or nobody would have it, but it would still work
+        let new = try await signIn.connection(code: signIn.code(from: try await browser(signIn.page)), configuration: network())
+        do { try await connect(new) } catch { _ = await SignIn.end(new, configuration: network()); throw error } // or nobody would have it, but it would still work
     }
     /// Ends the session, then forgets everything here. Works without a connection too, and then says what is left.
     func signOut() async {
-        let ended = if let connection { await SignIn.end(connection) } else { true }
+        let ended = if let connection { await SignIn.end(connection, configuration: network()) } else { true }
         disconnect()
         if !ended { failure = [failure, SignIn.leftOpen].compactMap { $0 }.joined(separator: "\n\n") }
     }
@@ -101,9 +103,13 @@ final class Store {
             defer { refreshing = nil }
             while true {
                 guard let api else { throw NaviError.notConnected }
-                let before = writes
+                let before = writes, started = session
                 let found: [NaviTask]
-                do { found = try await api.openTasks() } catch NaviError.unauthorized { needsSignIn = true; throw NaviError.unauthorized }
+                do { found = try await api.openTasks() } catch {
+                    guard started == session else { continue } // an old session's problem says nothing about the new one
+                    if error as? NaviError == .unauthorized { needsSignIn = true }
+                    throw error
+                }
                 needsSignIn = false
                 // A change made while this was loading would be overwritten by older data, so load again.
                 guard before == writes else { continue }

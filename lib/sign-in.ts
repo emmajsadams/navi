@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { issuerUrl } from "./account";
 import { describeFailure } from "./log";
 import { siteUrl, TOKEN } from "./setup";
@@ -23,14 +24,14 @@ export async function endpoints(issuer: string) {
 }
 /** What `random` makes, and what an app must send: 32 random bytes, or the SHA-256 of a proof. */
 export const NONCE = /^[A-Za-z0-9_-]{43}$/;
-/** Marks a sign-in started by the iPhone or Mac app. A browser's own state never has a dot. */
-const APP = "app.";
-export const appState = (state: string) => APP + state;
-/** The state the app sent, or null if a browser started this sign-in. */
-export const stateFromApp = (state: string | null) => (state?.startsWith(APP) && NONCE.test(state.slice(APP.length)) ? state.slice(APP.length) : null);
+/** Starts the state of a sign-in begun by the iPhone or Mac app. A browser's own state never has a dot. */
+export const APP = "app.";
+/** Kept in the sheet while the app's sign-in runs: the state sent to the account service, and the one the app sent.
+ *  Without it, another app could skip /start, which always asks who it is, and get a code from a browser that is still signed in. */
+export const APP_PENDING = "navi_app_sign_in";
 /** Back to the app, from Apple's sign-in sheet. Never with a token: other apps can ask to open these addresses too. */
 export const toApp = (result: { code: string } | { problem: string }, state: string) =>
-  new Response(null, { status: 302, headers: { location: `navi://signed-in?${new URLSearchParams({ ...result, state })}`, "cache-control": "no-store" } });
+  new NextResponse(null, { status: 302, headers: { location: `navi://signed-in?${new URLSearchParams({ ...result, state })}`, "cache-control": "no-store" } });
 
 export type Problem = "expired" | "account" | "service" | "off";
 /** Swaps the one-time code for a Navi session. The account service checks the proof, and the database checks who it was. */

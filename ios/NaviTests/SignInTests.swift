@@ -95,6 +95,83 @@ final class SignInTests: XCTestCase {
         for connection in [session, nil] { XCTAssertFalse(Connection.signOutMessage(connection).contains("on your computer")) }
     }
 
+    /// Only in a simulator: this uses the app's real Keychain item, which on a phone is someone's sign-in.
+    @MainActor private func withSavedSession(_ work: (Store) async throws -> Void) async throws {
+        #if targetEnvironment(simulator)
+        let before = Keychain.load()
+        defer { _ = Keychain.clear(); if let before { try? Keychain.save(before) } }
+        var saved = Connection(address: Connection.hosted, token: secret)!
+        saved.signedIn = true
+        try Keychain.save(saved)
+        try await work(Store(network: {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.protocolClasses = [StubProtocol.self]
+            return configuration
+        }))
+        #else
+        throw XCTSkip("Uses the Keychain")
+        #endif
+    }
+    @MainActor func testSigningOutTellsNaviAndSaysSoIfItCannot() async throws {
+        for (status, says) in [(200, nil), (502, SignIn.leftOpen)] {
+            try await withSavedSession { store in
+                var asked: [String] = []
+                _ = answering { request, _ in asked.append(request.httpMethod! + request.url!.path()); return (status, "{}") }
+                XCTAssertTrue(store.isConnected)
+                await store.signOut()
+                XCTAssertEqual(asked, ["DELETE/api/session/app"])
+                XCTAssertEqual(store.failure, says)
+                XCTAssertFalse(store.isConnected)
+                XCTAssertNil(Keychain.load())
+            }
+        }
+    }
+    /// Otherwise nobody would have the session, but it would still work.
+    @MainActor func testASessionThatCannotLoadTasksIsEnded() async throws {
+        try await withSavedSession { store in
+            var asked: [String] = []
+            let fresh = "navi_" + String(repeating: "b", count: 43)
+            _ = answering { request, _ in
+                asked.append(request.httpMethod! + request.url!.path())
+                if request.httpMethod == "DELETE" { XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer \(fresh)") }
+                return request.url!.path() == "/api/mcp" ? (502, "") : (200, #"{"token":"\#(fresh)"}"#)
+            }
+            let said = await problem {
+                try await store.signIn { page in
+                    URL(string: "navi://signed-in?code=c&state=\(URLComponents(url: page, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "state" }!.value!)")!
+                }
+            }
+            XCTAssertEqual(said, NaviError.unreachable.localizedDescription)
+            XCTAssertEqual(asked, ["POST/api/session/app", "POST/api/mcp", "DELETE/api/session/app"])
+            XCTAssertEqual(store.connection?.token, secret, "The connection from before is kept")
+        }
+    }
+
+    /// Answers the first request only when told to, as a slow network would.
+    private actor Slow: NaviAPI {
+        private var waiting: CheckedContinuation<Void, Never>?
+        var isWaiting: Bool { waiting != nil }
+        func finish() { waiting?.resume(); waiting = nil }
+        func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data {
+            await withCheckedContinuation { waiting = $0 }
+            throw NaviError.unauthorized
+        }
+    }
+    @MainActor func testAnAnswerForTheOldSessionDoesNotEndTheNewOne() async {
+        let api = Slow(), store = Store(api: api)
+        let old = Task { await store.refresh() }
+        while !(await api.isWaiting) { await Task.yield() }
+        await store.signOut()
+        let new = Task { try await store.signIn { $0 } } // sample data
+        while !store.isConnected { await Task.yield() }
+        await api.finish()
+        await old.value
+        _ = await new.result
+        XCTAssertFalse(store.needsSignIn)
+        XCTAssertNil(store.syncProblem)
+        XCTAssertFalse(store.tasks.isEmpty)
+    }
+
     private actor Ending: NaviAPI {
         var live = true
         func end() { live = false }

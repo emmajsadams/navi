@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { SESSION, OLD_SESSION, setupAvailable } from "../../../../lib/setup";
-import { endSession, finishSignIn, PENDING, publicOrigin, signInSettings, stateFromApp, toApp, UNFINISHED } from "../../../../lib/sign-in";
+import { APP, APP_PENDING, endSession, finishSignIn, PENDING, publicOrigin, signInSettings, toApp, UNFINISHED } from "../../../../lib/sign-in";
 
 /** Back from the account service. The database checks who it was and, for the admin only, gives this browser its own session. */
 export async function GET(request: Request) {
@@ -13,12 +13,13 @@ export async function GET(request: Request) {
     answer.headers.set("cache-control", "no-store");
     return answer;
   };
-  const app = stateFromApp(asked.get("state"));
-  // The app keeps its own state and proof, so it does the checking and the swap. This only hands it the code.
-  if (app) {
-    if (settings && (asked.get("iss") ?? settings.issuer) !== settings.issuer) return toApp({ problem: "expired" }, app);
-    const code = asked.get("code");
-    return toApp(code ? { code } : { problem: "cancelled" }, app);
+  // The app keeps its own state and proof, so it does the swap. This only hands it the code, and only in the browser where /start asked who it is.
+  if (asked.get("state")?.startsWith(APP)) {
+    const [sent, appsOwn] = ((await cookies()).get(APP_PENDING)?.value ?? "").split("~"), known = !!appsOwn && asked.get("state") === sent, code = asked.get("code");
+    const answer = !known ? go("/sign-in?problem=expired")
+      : toApp(settings && (asked.get("iss") ?? settings.issuer) !== settings.issuer ? { problem: "expired" } : code ? { code } : { problem: "cancelled" }, appsOwn);
+    answer.cookies.set(APP_PENDING, "", { path: "/api/session", maxAge: 0, httpOnly: true, sameSite: "lax", secure });
+    return answer;
   }
   if (!settings || !setupAvailable()) return go("/sign-in?problem=off");
   const [state, verifier, timeZone] = ((await cookies()).get(PENDING)?.value ?? "").split("~"), code = asked.get("code");
