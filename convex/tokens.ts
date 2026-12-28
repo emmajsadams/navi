@@ -24,6 +24,7 @@ async function withinLimit(ctx: MutationCtx, token: string) {
   else await ctx.db.insert("tokenUse", { token, shard, minute, used: 1 });
   return true;
 }
+const SESSION = 90 * 86_400_000;
 export const authenticate = internalMutation({
   args: { hash: v.string() },
   handler: async (ctx, { hash }) => {
@@ -36,20 +37,21 @@ export const authenticate = internalMutation({
       return null;
     }
     if (!(await withinLimit(ctx, token._id))) return "busy" as const;
-    if (now - (token.lastUsedAt ?? 0) > 3600_000) await ctx.db.patch(token._id, { lastUsedAt: now });
+    // Navi's own apps stay signed in while they are used. A browser may be a shared one, so its session ends on the day it was given.
+    const renew = token.account !== undefined && token.name !== "web";
+    if (now - (token.lastUsedAt ?? 0) > 3600_000) await ctx.db.patch(token._id, { lastUsedAt: now, ...(renew ? { expiresAt: now + SESSION } : {}) });
     return { subject: token.subject, name: token.name, timeZone: token.timeZone, readOnly: token.readOnly ?? false };
   },
 });
-const SESSION_DAYS = 90;
-/** Forgets an account that is no longer the admin's: its connectors stop, and so do the browsers it signed in. */
+/** Forgets an account that is no longer the admin's: its connectors stop, and so do the browsers and apps it signed in. */
 async function forget(ctx: MutationCtx, account: Doc<"accounts">) {
   await ctx.db.delete(account._id);
   for (const t of await ctx.db.query("accessTokens").collect()) if (t.account === account.email && t.revokedAt === undefined) await ctx.db.patch(t._id, { revokedAt: Date.now() });
 }
-/** The admin signed in with their account, which http.ts has checked. Gives that browser its own token. Only the account that did this last counts as the admin. */
+/** The admin signed in with their account, which http.ts has checked. Gives that browser or app its own token. Only the account that did this last counts as the admin. */
 export const signedIn = internalMutation({
-  args: { hash: v.string(), issuer: v.string(), subject: v.string(), email: v.string(), timeZone: v.string() },
-  handler: async (ctx, { hash, timeZone, ...person }) => {
+  args: { hash: v.string(), issuer: v.string(), subject: v.string(), email: v.string(), timeZone: v.string(), name: v.string() },
+  handler: async (ctx, { hash, timeZone, name, ...person }) => {
     if (person.email !== adminEmail()) throw new Error("Not the admin");
     let known: Doc<"accounts"> | undefined;
     for (const account of await ctx.db.query("accounts").collect()) {
@@ -58,8 +60,8 @@ export const signedIn = internalMutation({
     }
     if (known) await ctx.db.patch(known._id, { timeZone, signedInAt: Date.now() });
     else await ctx.db.insert("accounts", { ...person, timeZone, signedInAt: Date.now() });
-    const expiresAt = Date.now() + SESSION_DAYS * 86_400_000;
-    await ctx.db.insert("accessTokens", { hash, subject: "me", name: "web", timeZone, expiresAt, account: person.email });
+    const expiresAt = Date.now() + SESSION;
+    await ctx.db.insert("accessTokens", { hash, subject: "me", name, timeZone, expiresAt, account: person.email });
     return expiresAt;
   },
 });

@@ -6,7 +6,6 @@ import schema from "../../convex/schema";
 import { api } from "../../convex/_generated/api";
 import { nextDue } from "../../convex/model";
 import { createServer, type Backend } from "../../mcp/server";
-import { pairingLink } from "../../lib/token";
 
 const modules = import.meta.glob("../../convex/**/*.ts");
 let db: ReturnType<typeof convexTest>;
@@ -153,10 +152,6 @@ test("find_tasks pages through every match", async () => {
   const pages = [await c.ok("find_tasks", { limit: 3 }), await c.ok("find_tasks", { limit: 3, offset: 3 })];
   expect(pages.map((p) => [p.tasks.length, p.total, p.truncated])).toEqual([[3, 5, true], [2, 5, false]]);
   expect(new Set(pages.flatMap((p) => p.tasks.map((t: { id: string }) => t.id))).size).toBe(5);
-});
-test("the iPhone pairing link survives URL characters", () => {
-  const link = new URL(pairingLink("https://mac.example.ts.net:8447/mcp", "navi_a-b_c"));
-  expect([link.protocol, link.host, link.searchParams.get("url"), link.searchParams.get("token")]).toEqual(["navi:", "connect", "https://mac.example.ts.net:8447/mcp", "navi_a-b_c"]);
 });
 test("completing in the web app moves the reminder too", async () => {
   const c = await connect();
