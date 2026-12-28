@@ -26,6 +26,7 @@ test.each([
   ["the Xcode project that builds both", ["ios/Navi.xcodeproj/project.pbxproj"], ["ios", "watch"]],
   ["settings both are built with", ["ios/Config/App.xcconfig"], ["ios", "watch"]],
   ["the CI setup", [".github/workflows/ci.yml"], ["ios", "watch", "mac"]],
+  ["how they run on a Mac", ["scripts/apple-tests.sh"], ["ios", "watch", "mac"]],
   ["how this is decided", ["scripts/apple-checks.sh"], ["ios", "watch", "mac"]],
   ["a website file and an app file together", ["app/page.tsx", "mac/Navi/App.swift"], ["mac"]],
   ["a file name with unusual letters", ["mac/Navi/Café “1”.swift"], ["mac"]],

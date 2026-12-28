@@ -33,7 +33,7 @@ It is part of the iPhone app. Follow [ios.md](ios.md), then run the `NaviWatch` 
 
 ## Tests
 
-CI runs the unit and UI tests in a watch simulator and uploads screenshots. They launch with `-demo`, which uses made-up data in memory. Locally:
+`scripts/apple-tests.sh watch` runs the unit and UI tests in a watch simulator on a Mac. GitHub's job for them is off for now ([docs/ios.md](ios.md#tests)). They launch with `-demo`, which uses made-up data in memory. Without the script:
 
     xcodebuild test -project ios/Navi.xcodeproj -scheme NaviWatch -destination 'platform=watchOS Simulator,name=Apple Watch Series 12 (46mm)'
 

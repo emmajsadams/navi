@@ -11,7 +11,7 @@ Everything here is free for a public repository, and nothing outside GitHub has 
 | GitHub Actions upgrades | Tuesdays | A pull request from Dependabot |
 | Security fixes | As soon as one exists | A pull request from Dependabot |
 
-CodeQL leaves out the Swift apps, because scanning them needs the Mac runners CI already queues for. They use no outside packages.
+CodeQL leaves out the Swift apps, because scanning them needs GitHub's Mac runners, which have long queues. They use no outside packages.
 
 ## What merges itself
 
@@ -19,7 +19,7 @@ Minor and patch package upgrades, security fixes included, merge once `quality` 
 
 Some upgrades stay open for a person: major ones, GitHub Actions (GitHub doesn't let the workflow merge changes to workflows), and any pull request with a commit Dependabot didn't make. Major versions of TypeScript and ESLint are not offered; see the README's toolchain notes.
 
-The native app and `factory-native` checks run too, but a failure there does not stop a merge.
+The `factory-native` check runs too, but a failure there does not stop a merge. These upgrades don't touch the iPhone, Watch and Mac apps, so their tests don't run.
 
 Merging does not publish the code in `convex/` ([hosting.md](hosting.md)), so an upgrade to a package used there reaches the hosted database at the next `pnpm navi:hosted deploy`. A Navi running on a Mac gets upgrades when you pull and run `pnpm navi:install`.
 
