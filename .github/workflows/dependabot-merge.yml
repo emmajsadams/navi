@@ -1,0 +1,47 @@
+# Merges Dependabot's minor and patch package upgrades once the required checks pass. See docs/dependencies.md.
+# This job holds a token that can write, so it must never check out or run code from a pull request.
+name: Merge Dependabot upgrades
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+permissions: {}
+jobs:
+  enable:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'emmajsadams/navi'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: dependabot-merge-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
+      COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # GitHub leaves auto-merge on when someone with write access pushes. Start from off, so any failure below keeps it off.
+      - name: Turn automatic merging off
+        run: gh pr merge "$PR_URL" --disable-auto
+      # fetch-metadata only checks the first commit.
+      - name: Stop unless Dependabot made every commit
+        run: |
+          set -euo pipefail
+          gh api --paginate "$COMMITS" | jq -se --arg head "$HEAD_SHA" 'add | length > 0 and .[-1].sha == $head and all(.[];
+            .author.login == "dependabot[bot]" and .committer.login == "web-flow" and .commit.verification.verified)'
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        id: upgrade
+      # GitHub doesn't let this token merge changes to workflows, so upgrades to GitHub Actions wait for a person.
+      - name: Merge minor and patch package upgrades when the required checks pass
+        env:
+          ECOSYSTEM: ${{ steps.upgrade.outputs.package-ecosystem }}
+          UPGRADES: ${{ steps.upgrade.outputs.updated-dependencies-json }}
+        run: |
+          set -euo pipefail
+          if [ "$ECOSYSTEM" = npm_and_yarn ] && jq -e 'length > 0 and all(.[]; .updateType == "version-update:semver-minor" or .updateType == "version-update:semver-patch")' <<< "$UPGRADES"; then
+            gh pr merge "$PR_URL" --auto --squash --match-head-commit "$HEAD_SHA"
+          else
+            echo "This one waits for a person."
+          fi
