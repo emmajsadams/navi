@@ -1,11 +1,12 @@
 import Foundation
 
-/// Made-up data kept in memory, for UI tests and screenshots. Used only when launched with `-demo`. Adding `-offline` makes every change fail; `-lose-connection` lets a note load once and then never again; `-lose-note` does the same as if it had been deleted.
+/// Made-up data kept in memory, for UI tests and screenshots. Used only when launched with `-demo`. Adding `-offline` makes every change fail; `-lose-connection` lets a note load once and then never again; `-lose-note` does the same as if it had been deleted; `-session-ended` ends the session once the tasks are here.
 actor DemoAPI: NaviAPI {
     private var tasks: [NaviTask]
     private var notes: [Note]
     private var made = 0
     private var noteReads = 0
+    private var ended = false
 
     init() {
         let today = Day.string(Date())
@@ -25,6 +26,7 @@ actor DemoAPI: NaviAPI {
     }
 
     func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data {
+        if CommandLine.arguments.contains("-session-ended") { defer { ended = true }; if ended { throw NaviError.unauthorized } }
         if tool == "get_note" {
             defer { noteReads += 1 }
             if noteReads > 0, CommandLine.arguments.contains("-lose-connection") { throw NaviError.unreachable }

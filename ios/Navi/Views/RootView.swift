@@ -16,22 +16,17 @@ struct RootView: View {
                     SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag("settings")
                 }
             } else {
-                NavigationStack { ConnectView() }
+                NavigationStack { SignInView() }
             }
         }
         .task { await store.syncReminders(); await store.refresh() }
+        .onChange(of: store.isConnected) { tab = "today" }
         .onChange(of: store.openedTask, initial: true) { _, id in open(id) }
         .onChange(of: store.tasks) { open(store.openedTask) }
         .onChange(of: store.isEditing) { open(store.openedTask) }
         .onChange(of: opened) { open(store.openedTask) }
         .sheet(item: $opened) { TaskEditor(task: $0) }
         .modifier(FailureAlert(text: Binding { store.isEditing ? nil : store.failure } set: { store.failure = $0 }))
-        .alert("Connect to this Navi?", isPresented: Binding { store.pendingConnection != nil && !store.isEditing } set: { if !$0 { store.pendingConnection = nil } }, presenting: store.pendingConnection) { new in
-            Button("Connect") { Task { await store.attempt { try await store.connect(new) } } }
-            Button("Cancel", role: .cancel) {}
-        } message: { new in
-            Text("\(new.url.host() ?? "")\n\nOnly continue if you just made this code yourself.\(store.connection == nil ? "" : " It replaces your current connection.")")
-        }
     }
 
     private func open(_ id: String?) {
@@ -143,6 +138,7 @@ struct SyncProblemRow: View {
                 }.font(.footnote)
             } icon: { Image(systemName: "wifi.exclamationmark").foregroundStyle(Color(.overdue)) }
             .panelRow()
+            if store.needsSignIn { SignInButton().panelRow() }
         }
     }
 }

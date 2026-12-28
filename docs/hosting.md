@@ -7,12 +7,12 @@
 | Web app, and MCP at `/api/mcp` | Vercel, deployed from `main` |
 | Database, files and the MCP server itself | Convex, one development and one production database |
 
-You sign in with [the one allowed account](authentication-setup.md). A pull request's preview uses the development database. The production site is <https://navi.emmajsadams.com>. It has no `NAVI_SITE_URL` yet, so it says setup is unavailable.
+You sign in with [the one allowed account](authentication-setup.md). A pull request's preview uses the development database. The production site is <https://navi.emmajsadams.com>.
 
 ## Commands
 
     pnpm navi:hosted deploy dev                   # publish the code in convex/; makes a signing key the first time
-    pnpm navi:hosted token dev create laptop      # or pair, web, list, revoke, as in mcp.md
+    pnpm navi:hosted token dev create laptop      # or web, list, revoke, as in mcp.md
     pnpm navi:hosted backup dev                   # download everything, including files, to this Mac
     pnpm navi:hosted restore dev FILE.zip --replace-everything
     pnpm navi:hosted compare BEFORE.zip AFTER.zip
@@ -38,6 +38,5 @@ Revoking works from the next request. A token gets about 960 requests a minute, 
 
 ## Not done yet
 
-- The production database and site have no [account sign-in](authentication-setup.md) settings yet.
 - Claude Code has connected to the development database. Claude on a phone and ChatGPT have not been tried.
 - Nightly backups of the hosted database.

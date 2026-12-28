@@ -14,12 +14,13 @@ final class Store {
     /// Set when showing saved data because the last refresh failed.
     private(set) var syncProblem: String?
     private(set) var notesProblem: String?
+    /// The session has ended. What was saved stays readable.
+    private(set) var needsSignIn = false
     /// A change that did not go through. Shown as an alert.
     var failure: String?
     /// The task as it was before completing it, and the version completing gave it.
     struct Undo: Equatable { var task: NaviTask; var version: Int }
     private(set) var undo: Undo?
-    var pendingConnection: Connection?
     /// A task to show because its notification was tapped.
     var openedTask: String?
     /// How many forms with unsaved text are open.
@@ -50,15 +51,28 @@ final class Store {
 
     /// Saves the connection only after it has worked once.
     func connect(_ new: Connection) async throws {
-        if isDemo { throw NaviError.rejected("This is sample data. Open Navi normally to connect.") }
+        if isDemo { throw NaviError.rejected("This is sample data. Open Navi normally to sign in.") }
         let candidate = LiveAPI(new)
         let found = try await candidate.openTasks()
         try Keychain.save(new)
         Notifications.shared.clear()
         writes += 1; session += 1
-        connection = new; api = candidate; tasks = found; notes = []; undo = nil; syncProblem = nil; notesProblem = nil
+        connection = new; api = candidate; tasks = found; notes = []; undo = nil; syncProblem = nil; notesProblem = nil; needsSignIn = false
         await Notifications.shared.requestAccess()
         await saved(at: Date())
+    }
+    /// Signs in with the account. `browser` shows a page and answers with the address it ends on.
+    func signIn(through browser: (URL) async throws -> URL) async throws {
+        if isDemo { api = DemoAPI(); return await refresh() } // sample data has no account to ask for
+        let signIn = SignIn()
+        let new = try await signIn.connection(code: signIn.code(from: try await browser(signIn.page)))
+        do { try await connect(new) } catch { _ = await SignIn.end(new); throw error } // or nobody would have it, but it would still work
+    }
+    /// Ends the session, then forgets everything here. Works without a connection too, and then says what is left.
+    func signOut() async {
+        let ended = if let connection { await SignIn.end(connection) } else { true }
+        disconnect()
+        if !ended { failure = [failure, SignIn.leftOpen].compactMap { $0 }.joined(separator: "\n\n") }
     }
     func disconnect() {
         // Sample data must not remove the real connection of a Navi on the same device.
@@ -68,7 +82,7 @@ final class Store {
         }
         noteSearch = ""
         writes += 1; session += 1
-        connection = nil; api = nil; tasks = []; notes = []; notesTotal = 0; lastSync = nil; syncProblem = nil; notesProblem = nil; undo = nil; openedTask = nil; reminderCount = 0
+        connection = nil; api = nil; tasks = []; notes = []; notesTotal = 0; lastSync = nil; syncProblem = nil; notesProblem = nil; undo = nil; openedTask = nil; reminderCount = 0; needsSignIn = false
         onChange?()
     }
     /// Schedules from the tasks already on the phone, for when Navi can't be reached.
@@ -88,7 +102,9 @@ final class Store {
             while true {
                 guard let api else { throw NaviError.notConnected }
                 let before = writes
-                let found = try await api.openTasks()
+                let found: [NaviTask]
+                do { found = try await api.openTasks() } catch NaviError.unauthorized { needsSignIn = true; throw NaviError.unauthorized }
+                needsSignIn = false
                 // A change made while this was loading would be overwritten by older data, so load again.
                 guard before == writes else { continue }
                 tasks = found

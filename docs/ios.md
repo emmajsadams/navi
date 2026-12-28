@@ -10,15 +10,13 @@ A SwiftUI app in `ios/`, iOS 17 or later, with no third-party code. It calls the
 
 With a free Apple ID the app stops opening after 7 days and has to be run from Xcode again. A paid developer account extends that to a year.
 
-## Pair it
+## Sign in
 
-On a computer set up for [the hosted Navi](hosting.md):
+Press **Sign in** and use the same account as on [the website](https://navi.emmajsadams.com). The phone needs only an internet connection. It gets its own session, named `iphone` in the change history. The session is kept in the phone's Keychain, is not included in backups, and lasts as long as the app is used at least once every 90 days. [How it works](authentication-setup.md#the-iphone-and-mac-apps).
 
-    pnpm navi:hosted token prod pair iphone    # prints a QR code
+**Sign out**, in Settings, ends the session and removes the saved tasks and reminders from the phone. If the session ends some other way, the saved tasks stay readable and the app offers **Sign in**. To shut out a lost phone, run `pnpm navi:hosted token prod revoke iphone`, which ends every session and token with that name.
 
-Scan the code with the Camera app. The phone needs only an internet connection, not Tailscale. The token is kept in the phone's Keychain, is not included in backups, and can be cancelled with `pnpm navi:hosted token prod revoke iphone`.
-
-The code also says which Navi to use, so a phone can still be paired with one running on a Mac: `pnpm navi:share` once, then `pnpm navi:token pair iphone`. That phone does need Tailscale, and is cancelled with `pnpm navi:token revoke iphone`. A phone that is already paired keeps its old address until it scans a new code.
+A phone paired with a QR code by an older version keeps working until you sign out. Pairing itself is gone, so the app can no longer be connected to a Navi running on a Mac.
 
 ## Reminders
 

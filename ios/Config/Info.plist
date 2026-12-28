@@ -4,5 +4,4 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>com.emmajsadams.navi.refresh</string></array>
 	<key>UIBackgroundModes</key><array><string>fetch</string></array>
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
-	<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>com.emmajsadams.navi</string><key>CFBundleURLSchemes</key><array><string>navi</string></array></dict></array>
 </dict></plist>

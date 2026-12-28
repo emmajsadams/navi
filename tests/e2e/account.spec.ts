@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
 
@@ -52,4 +53,24 @@ test("any other account is refused and can be changed, and cancelling is not an 
   await expect(page.getByText("Sign-in was cancelled.")).toBeVisible();
   await page.getByText("Use an access token instead").click();
   await expect(page.getByLabel("Or paste an access token")).toBeVisible();
+});
+test("the iPhone app's sign-in: the page hands back a code, and only the app can use it", async ({ request }) => {
+  const random = () => randomBytes(32).toString("base64url"), verifier = random(), state = random();
+  const next = async (url: string) => (await request.get(url, { maxRedirects: 0 })).headers().location;
+  const app = createHash("sha256").update(verifier).digest("base64url");
+  const back = await next(`${await next(`/api/session/start?${new URLSearchParams({ app, state })}`)}&pick=owner@example.com`);
+  const answer = new URL(await next(back));
+  expect([answer.protocol, answer.host, answer.searchParams.get("state")]).toEqual(["navi:", "signed-in", state]);
+  const finish = (proof: string, code = answer.searchParams.get("code")!) => request.post("/api/session/app", { data: { code, verifier: proof, timeZone: "America/Los_Angeles", device: "iphone" } });
+  const done = await finish(verifier);
+  expect(done.status()).toBe(200);
+  expect((await finish(verifier)).status(), "a code works once").toBe(400);
+  const headers = { authorization: `Bearer ${(await done.json()).token}`, accept: "application/json, text/event-stream" };
+  const tasks = () => request.post("/api/mcp", { headers, data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "find_tasks", arguments: {} } } });
+  expect((await (await tasks()).json()).result.isError).toBeFalsy();
+  expect((await request.delete("/api/session/app", { headers })).status()).toBe(200);
+  expect((await tasks()).status()).toBe(401);
+
+  const other = new URL(await next(await next(`${await next(`/api/session/start?${new URLSearchParams({ app, state })}`)}&pick=owner@example.com`)));
+  expect((await finish(random(), other.searchParams.get("code")!)).status(), "without the app's proof").toBe(400);
 });
