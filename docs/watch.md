@@ -4,9 +4,9 @@ A SwiftUI app in `watch/`, watchOS 10 or later, with no third-party code. It sho
 
 ## How it gets your tasks
 
-Through the iPhone app. Tailscale can't run on a watch, so the watch can't reach Navi by itself. It asks the iPhone app over WatchConnectivity, and the iPhone app calls Navi. The access token stays on the phone, and the phone accepts only four requests: refresh, mark done, undo and add. The reasons are in [#37](https://github.com/emmajsadams/navi/issues/37).
+Through the iPhone app. The watch doesn't reach Navi by itself. It asks the iPhone app over WatchConnectivity, and the iPhone app calls Navi. The access token stays on the phone, and the phone accepts only four requests: refresh, mark done, undo and add. The reasons are in [#37](https://github.com/emmajsadams/navi/issues/37).
 
-- **Changes need the iPhone** nearby, with Tailscale on. A change that fails says so. A new task that didn't get through stays at the top of the list, so you can try again without making a duplicate. It is lost if the watch app closes first.
+- **Changes need the iPhone** nearby, with an internet connection. A change that fails says so. A new task that didn't get through stays at the top of the list, so you can try again without making a duplicate. It is lost if the watch app closes first.
 - **Away from the iPhone** the last list stays readable and says how old it is.
 - **Disconnecting the iPhone app** also clears the watch, as soon as the two can talk.
 

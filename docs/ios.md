@@ -12,12 +12,13 @@ With a free Apple ID the app stops opening after 7 days and has to be run from X
 
 ## Pair it
 
-The phone must be on your tailnet. On the Mac that runs Navi:
+On a computer set up for [the hosted Navi](hosting.md):
 
-    pnpm navi:share                # once
-    pnpm navi:token pair iphone    # prints a QR code
+    pnpm navi:hosted token prod pair iphone    # prints a QR code
 
-Scan the code with the Camera app. The token is kept in the phone's Keychain, is not included in backups, and can be cancelled with `pnpm navi:token revoke iphone`.
+Scan the code with the Camera app. The phone needs only an internet connection, not Tailscale. The token is kept in the phone's Keychain, is not included in backups, and can be cancelled with `pnpm navi:hosted token prod revoke iphone`.
+
+The code also says which Navi to use, so a phone can still be paired with one running on a Mac: `pnpm navi:share` once, then `pnpm navi:token pair iphone`. That phone does need Tailscale, and is cancelled with `pnpm navi:token revoke iphone`. A phone that is already paired keeps its old address until it scans a new code.
 
 ## Reminders
 
@@ -34,6 +35,23 @@ Open, Notes shows the list beside the note, and Tasks shows projects beside thei
 ## Offline
 
 Tasks from the last sync stay readable. Notes and all changes need a connection, and a change that fails says so.
+
+## TestFlight
+
+The app is called Navi Wired in App Store Connect and Navi on the phone. The watch app and its complication are inside it. To upload what is on `main`:
+
+```sh
+ASC_KEY_ID=… ASC_ISSUER_ID=… ios/testflight.sh
+```
+
+It builds from a fresh copy of the commit, signs it, checks the signatures, and only then uploads. Add `--check` to stop before the upload; that works from any branch, but Apple may still create a certificate or profile. The build number is the number of commits, so every merge gets a higher one. These builds are for internal testing only and can't be sent to the App Store.
+
+It needs, once per Mac and never in the repository:
+
+- An App Store Connect API key with the Admin role, saved as `~/.appstoreconnect/private_keys/AuthKey_<key ID>.p8`.
+- `DEVELOPMENT_TEAM = <team ID>` in `ios/Config/Local.xcconfig`.
+
+Apple keeps the distribution certificate, so there is none to install. The key can't create App Groups. The watch app's group exists already; a new one needs a single export from Xcode signed in to the developer account.
 
 ## Tests
 

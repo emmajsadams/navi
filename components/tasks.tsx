@@ -5,7 +5,7 @@ import { addDays, daysBetween, moveDays } from "../lib/calendar";
 import { parseQuickAdd } from "../lib/quick-add";
 import { byDue, dayLabel, localStamp, reminderLabel, repeatLabel, type Recurrence, type Task } from "../lib/view";
 import { useNavi } from "./provider";
-import { Dialog, Empty } from "./ui";
+import { Dialog, Empty, Waiting } from "./ui";
 
 const PRIORITY = ["", "Urgent", "High", "Medium", "None"];
 
@@ -78,7 +78,7 @@ export function TasksPage() {
   const [project, setProject] = useState<string | null>(null); // null: all, "": none
   const [search, setSearch] = useState("");
   const projects = useMemo(() => { const n = new Map<string, number>(); for (const t of data?.tasks ?? []) if (t.project) n.set(t.project, (n.get(t.project) ?? 0) + 1); return [...n].sort((a, b) => a[0].localeCompare(b[0])); }, [data]);
-  if (!data) return <Loading />;
+  if (!data) return <Loading title="Tasks" />;
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const list = data.tasks.filter((t) => (project === null || (t.project ?? "") === project) && words.every((w) => `${t.title} ${t.description} ${t.project ?? ""} ${t.labels.join(" ")}`.toLowerCase().includes(w))).sort(byDue);
   const week = addDays(today, 7);
@@ -98,7 +98,12 @@ export function TasksPage() {
       <button className="link" onClick={() => void attempt(() => call("updateTasks", { updates: [{ id: t.id, status: "todo", expectedVersion: t.version }] }))}>Reopen</button></li>)}</ul></details>}
   </>;
 }
-export const Loading = () => { const { problem } = useNavi(); return problem ? <Empty title="Can’t load Navi">{problem}</Empty> : <p className="loading" role="status">Loading…</p>; };
+/** The page before its data: the heading where it will be. `line` leaves room for the text under it; `unseen` keeps a heading that will change for screen readers only; `silent` is for when something beside it already says it is loading. */
+export function Loading({ title, line = false, unseen = false, silent = false }: { title: string; line?: boolean; unseen?: boolean; silent?: boolean }) {
+  const { problem } = useNavi();
+  if (problem) return <Empty title="Can’t load Navi">{problem}</Empty>;
+  return <><header className={line ? "waiting-head line" : "waiting-head"}><h1 className={unseen ? "unseen" : undefined}>{title}</h1></header><Waiting silent={silent} /></>;
+}
 
 const REPEATS: Recurrence[] = [{ every: 1, unit: "day" }, { every: 1, unit: "weekday" }, { every: 1, unit: "week" }, { every: 2, unit: "week" }, { every: 1, unit: "month" }];
 type Fields = Pick<Task, "title" | "description" | "priority" | "dueDate" | "remindAt" | "recurrence" | "project">;
