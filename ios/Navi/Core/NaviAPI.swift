@@ -2,12 +2,18 @@ import Foundation
 
 struct Connection: Codable, Equatable, Sendable {
     static let hosted = "https://navi.emmajsadams.com/api/mcp"
+    /// What Navi calls the session of this app. Here and not with signing in, because the watch's complication has this file only.
+    #if os(macOS)
+    static let device = "mac"
+    #else
+    static let device = "iphone"
+    #endif
     var url: URL
     var token: String
     /// True for a session from signing in with the account. Nothing for a token made on a computer, as phones used before.
     var signedIn: Bool?
     /// Cancels every token and session with this device's name. Each Navi has its own.
-    var revokeCommand: String { "pnpm \(url.host() == URL(string: Self.hosted)?.host() ? "navi:hosted token prod" : "navi:token") revoke \(SignIn.device)" }
+    var revokeCommand: String { "pnpm \(url.host() == URL(string: Self.hosted)?.host() ? "navi:hosted token prod" : "navi:token") revoke \(Connection.device)" }
     static func signOutMessage(_ connection: Connection?) -> String {
         #if os(macOS)
         let message = "This removes the saved tasks and reminders from this Mac, and anything typed but not saved. Your data in Navi stays."
