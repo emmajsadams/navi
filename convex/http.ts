@@ -10,6 +10,7 @@ import { createServer, type Backend } from "../mcp/server";
 import { api, internal } from "./_generated/api";
 import { MAX_FILE } from "./files";
 import { httpAction, type ActionCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 
 const refuse = (status: number, message: string, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }), { status, headers: { "content-type": "application/json", ...headers } });
@@ -56,10 +57,18 @@ const mcp = httpAction(async (ctx, request) => {
   return transport.handleRequest(new Request(request.url, { method: "POST", headers: request.headers, body }));
 });
 
-const queries = { snapshot: api.web.snapshot, note: api.notes.get, notes: api.notes.find, events: api.events.find, event: api.events.get, feeds: api.feeds.list };
+const queries = { snapshot: api.web.snapshot, note: api.notes.get, notes: api.notes.find, events: api.events.find, event: api.events.get, feeds: api.feeds.list, memories: api.memories.list };
 const mutations = {
   createTasks: api.tasks.create, updateTasks: api.tasks.update, createNote: api.notes.create, updateNote: api.notes.update, moveFolder: api.notes.moveFolder,
   createEvents: api.events.create, updateEvents: api.events.update, setTrashed: api.workspace.setTrashed, createFeed: api.feeds.create, revokeFeed: api.feeds.revoke, uploadUrl: api.files.uploadUrl, addFile: api.files.add,
+  // Keeping a memory is only possible here, never over MCP, so that an AI can't approve what it suggested.
+  addMemory: api.memories.add, keepMemory: api.memories.keep, updateMemory: api.memories.update, forgetMemory: api.memories.setForgotten, deleteMemory: api.memories.remove,
+};
+/** Access tokens on the Settings page. These need more than a working token: see tokens.ts. */
+const tokenCalls = {
+  tokens: (ctx: ActionCtx, session: Id<"accessTokens">) => ctx.runQuery(internal.tokens.mine, { session }),
+  createToken: (ctx: ActionCtx, session: Id<"accessTokens">, { hash, name, readOnly, days }: Record<string, unknown>) => ctx.runMutation(internal.tokens.make, { session, hash, name, readOnly, days }),
+  revokeToken: (ctx: ActionCtx, session: Id<"accessTokens">, { id }: Record<string, unknown>) => ctx.runMutation(internal.tokens.revokeMine, { session, id }),
 };
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
 const READ_ONLY = "This device can only read Navi, so nothing was changed.";
@@ -74,13 +83,17 @@ const web = httpAction(async (ctx, request) => {
   if (text.length > 2_000_000) return json(413, { error: "Too large to save" });
   let call: { fn?: unknown; args?: unknown };
   try { call = JSON.parse(text); } catch { return json(400, { error: "Bad request" }); }
-  const query = own(queries, call?.fn), mutation = own(mutations, call?.fn);
-  if (!query && !mutation) return json(400, { error: "Unknown function" });
+  const query = own(queries, call?.fn), mutation = own(mutations, call?.fn), tokenCall = own(tokenCalls, call?.fn);
+  if (!query && !mutation && !tokenCall) return json(400, { error: "Unknown function" });
   if (mutation && token.readOnly) return json(403, { error: READ_ONLY });
   const args = { ...(call.args as object) } as Record<string, unknown>;
   if (mutation && !/Feed$|File$|^uploadUrl$/.test(call.fn as string)) args.actor = token.name;
   if (call.fn === "updateTasks") args.today = dateIn(token.timeZone);
   try {
+    if (tokenCall) {
+      const value = await tokenCall(ctx, token.id, args);
+      return value === null ? json(403, { error: "To manage access tokens, sign in to Navi with your account." }) : json(200, { value });
+    }
     const db = await connect(token);
     return json(200, { value: query ? await db.query(query, args as never) : await db.mutation(mutation!, args as never) });
   } catch (cause) {
@@ -132,11 +145,11 @@ const feed = httpAction(async (ctx, request) => {
   });
 });
 
-/** The web app's server calls this after someone signs in with an account. */
+/** The web app's server calls this after someone signs in with an account, in a browser or in one of Navi's own apps, which say which `device` they are. */
 const signIn = httpAction(async (ctx, request) => {
   const settings = accounts();
   if (!settings) return json(503, { error: "Signing in with an account is off" });
-  const { idToken, timeZone } = ((await request.json().catch(() => null)) ?? {}) as { idToken?: unknown; timeZone?: unknown };
+  const { idToken, timeZone, device } = ((await request.json().catch(() => null)) ?? {}) as { idToken?: unknown; timeZone?: unknown; device?: unknown };
   const person = typeof idToken === "string" && idToken.length < 10_000 ? await personFrom(idToken, settings) : null;
   if (!person) return json(401, { error: "That sign-in is not valid" });
   if (!person.allowed) await ctx.runMutation(internal.tokens.refused, { issuer: settings.issuer, subject: person.subject });
@@ -144,7 +157,7 @@ const signIn = httpAction(async (ctx, request) => {
   let zone = "UTC";
   try { zone = new Intl.DateTimeFormat("en-US", { timeZone: String(timeZone) }).resolvedOptions().timeZone; } catch { /* keep UTC */ }
   const token = `navi_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "")}`;
-  const expiresAt = await ctx.runMutation(internal.tokens.signedIn, { hash: await sha256(token), issuer: settings.issuer, subject: person.subject, email: person.email, timeZone: zone });
+  const expiresAt = await ctx.runMutation(internal.tokens.signedIn, { hash: await sha256(token), issuer: settings.issuer, subject: person.subject, email: person.email, timeZone: zone, name: device === "iphone" || device === "mac" ? device : "web" });
   return json(200, { token, expiresAt });
 });
 const signOut = httpAction(async (ctx, request) => {

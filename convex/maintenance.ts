@@ -14,7 +14,7 @@ export const purgeEvals = internalMutation({ args: { olderThanMs: v.number() }, 
     if (note) { read += 2 * new TextEncoder().encode(note.searchText).length; await ctx.db.delete(note._id); }
     await ctx.db.delete(card._id); deleted++;
   }
-  for (const table of ["tasks", "events", "calendarFeeds", "handoffs", "activity"] as const)
+  for (const table of ["tasks", "events", "calendarFeeds", "memories", "handoffs", "activity"] as const)
     for (const row of await ctx.db.query(table).withIndex("by_owner", (q) => q.gte("owner", "https://mcp.navi.invalid|eval-").lt("owner", "https://mcp.navi.invalid|eval.")).take(500))
       if (row._creationTime < cutoff) { await ctx.db.delete(row._id); deleted++; }
   for (const file of await ctx.db.query("files").withIndex("by_owner", (q) => q.gte("owner", "https://mcp.navi.invalid|eval-").lt("owner", "https://mcp.navi.invalid|eval.")).take(100))
@@ -35,7 +35,7 @@ export const fillNoteCards = internalMutation({ args: { cursor: v.optional(v.uni
 export const renameOwners = internalMutation({ args: {}, handler: async (ctx) => {
   const from = "https://mcp.luma.invalid|", to = "https://mcp.navi.invalid|";
   let moved = 0;
-  for (const table of ["events", "calendarFeeds", "tasks", "notes", "noteCards", "files", "handoffs", "activity"] as const)
+  for (const table of ["events", "calendarFeeds", "tasks", "notes", "noteCards", "files", "memories", "handoffs", "activity"] as const)
     // Few notes at a time, because they can be large.
     for (const row of await ctx.db.query(table).withIndex("by_owner", (q) => q.gte("owner", from).lt("owner", "https://mcp.luma.invalid}")).take(table === "notes" ? 5 : 100)) {
       await ctx.db.patch(row._id, { owner: to + row.owner.slice(from.length) }); moved++;

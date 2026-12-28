@@ -1,6 +1,6 @@
 # Web app
 
-Today, tasks, notes and a calendar, on the same data your AI clients use. It runs on the Mac that holds the database.
+Today, tasks, notes, memory and a calendar, on the same data your AI clients use. It runs on the Mac that holds the database.
 
     pnpm navi:install            # build it and keep it running on http://127.0.0.1:3120
     pnpm navi:share              # your tailnet: https://<this-mac>.<tailnet>.ts.net:8447
@@ -25,6 +25,14 @@ The add box reads dates, times, repeats, priority and project from what you type
 - **Diary** opens today's page in the `Diary` folder, and makes it the first time.
 - **Trash** keeps deleted notes until you restore them.
 
+## Memory
+
+What every AI connected to Navi knows about you. [More about how it works](mcp.md#memory).
+
+- **Waiting for you:** facts an AI suggested, with your words and where they came from. Keep, edit or discard each one. Nothing here is used yet. The number beside Memory counts them.
+- **Kept:** every AI reads these. Add your own, edit or forget them. A fact that can change asks "Still true?" after six months.
+- **Forgotten:** no longer used. Restore one, or delete it for good.
+
 ## Apple Calendar
 
 Settings, or Apple Calendar on the calendar page, makes a private link.
@@ -38,10 +46,10 @@ The feed is read-only. Apple Calendar decides how often to refresh, so a change 
 
 ## How it signs in
 
-On a hosted Navi you can also [sign in with an account](authentication-setup.md), which gives the browser its own token.
+On a hosted Navi you can also [sign in with an account](authentication-setup.md), which gives the browser its own token. **Settings → Access tokens** then makes and revokes tokens for other apps, and signs out other browsers.
 
 The browser keeps the device token in a cookie that page scripts cannot read. The Next.js server passes it to the backend's `/app` endpoint, which checks it, allows a fixed list of functions, and signs the owner identity that Convex verifies on each call. Requests from other websites are refused. The page checks for changes every three seconds; there is no offline mode. Note text that could not be saved stays in that browser's local storage and is sent again until it gets through, even after signing in again.
 
 The cookie holds the token itself, and cookies are shared between ports on one host name. So another web app you run on the same Mac, or serve on another port of the same Tailscale name, receives it too. Only run apps there that you trust with your Navi data.
 
-Without `NAVI_SITE_URL` (as on the production Vercel site, see [hosting.md](hosting.md)) every page says setup is unavailable and holds no data.
+Without `NAVI_SITE_URL` every page says setup is unavailable and holds no data.

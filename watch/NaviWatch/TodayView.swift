@@ -37,6 +37,9 @@ struct TodayView: View {
             if !due.overdue.isEmpty {
                 Section("Overdue (\(due.overdue.count))") { ForEach(due.overdue) { TaskRow(task: $0, today: store.today) } }
             }
+            if store.memoriesWaiting > 0 {
+                Section { NavigationLink { MemoryView() } label: { Label("\(store.memoriesWaiting) \(store.memoriesWaiting == 1 ? "memory" : "memories") to check", systemImage: "brain").foregroundStyle(.primaryText) }.panel() }
+            }
             if due.leftOut > 0 { Text("\(due.leftOut) more on your iPhone").font(.footnote).foregroundStyle(.secondaryText).listRowBackground(Color.clear) }
         }
         .scrollContentBackground(.hidden)
@@ -133,7 +136,7 @@ private struct ConnectView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Connect on your iPhone").font(.headline).foregroundStyle(.primaryText)
-                Text("Open Navi on your iPhone and connect it there. Your tasks then show up here.").foregroundStyle(.secondaryText)
+                Text("Open Navi on your iPhone and sign in there. Your tasks then show up here.").foregroundStyle(.secondaryText)
                 if let problem = store.problem { Text(problem).font(.footnote).foregroundStyle(.overdue) }
                 Button("Try again") { Task { await store.refresh() } }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
@@ -141,6 +144,6 @@ private struct ConnectView: View {
     }
 }
 
-private extension View {
+extension View {
     func panel() -> some View { listRowBackground(RoundedRectangle(cornerRadius: 12).fill(Color.panel)) }
 }

@@ -44,6 +44,8 @@ final class WatchStore {
     }
 
     var due: DueTasks { DueTasks(snapshot, on: today) }
+    var memories: [WatchMemory] { snapshot?.memories ?? [] }
+    var memoriesWaiting: Int { snapshot?.memoriesWaiting ?? 0 }
 
     // MARK: Reading
 
@@ -53,12 +55,17 @@ final class WatchStore {
     func receive(_ new: WatchSnapshot) {
         if let snapshot, new.sentAt < snapshot.sentAt { return }
         let old = snapshot
+        var new = new
+        // Only an answer has the memories themselves. Keep the ones on screen while their number is the same or not known.
+        if new.memories == nil, new.isConnected, let old, new.memoriesWaiting == nil || new.memoriesWaiting == old.memoriesWaiting {
+            new.memories = old.memories; new.memoriesWaiting = old.memoriesWaiting
+        }
         snapshot = new
         dayMayHaveChanged()
         if !new.isConnected { undo = nil; unsent = [] }
         if let synced = new.lastSync, synced > old?.lastSync ?? .distantPast { problem = nil }
         guard saves else { return }
-        SavedTasks(snapshot: new, isDemo: isDemo).save()
+        SavedTasks(snapshot: new.withoutMemories, isDemo: isDemo).save()
         if old?.tasks != new.tasks || old?.leftOut != new.leftOut || old?.isConnected != new.isConnected { WidgetCenter.shared.reloadAllTimelines() }
         Reminders.shared.sync(new)
     }
@@ -103,6 +110,16 @@ final class WatchStore {
         undo = nil
         do { try await ask(.undo(offer.task, version: offer.version)) }
         catch let problem as PhoneProblem where problem.isUnsure || problem == .away { offerUndo(offer); throw problem }
+    }
+
+    func keep(_ memory: WatchMemory) async throws { try await ask(.keepMemory(id: memory.id, version: memory.version)); answered(memory) }
+    func discard(_ memory: WatchMemory) async throws { try await ask(.discardMemory(id: memory.id, version: memory.version)); answered(memory) }
+    /// The phone may not have been able to load the list again, and then the old one is still here.
+    private func answered(_ memory: WatchMemory) {
+        guard var now = snapshot, let at = now.memories?.firstIndex(where: { $0.id == memory.id }) else { return }
+        now.memories?.remove(at: at)
+        now.memoriesWaiting = max(0, (now.memoriesWaiting ?? 1) - 1)
+        snapshot = now
     }
 
     /// Runs a change and reports a failure instead of hiding it.

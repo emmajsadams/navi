@@ -14,12 +14,16 @@ final class Store {
     /// Set when showing saved data because the last refresh failed.
     private(set) var syncProblem: String?
     private(set) var notesProblem: String?
+    /// Nil until they have loaded once. Never saved on this device.
+    private(set) var memories: Memories?
+    private(set) var memoriesProblem: String?
+    /// The session has ended. What was saved stays readable.
+    private(set) var needsSignIn = false
     /// A change that did not go through. Shown as an alert.
     var failure: String?
     /// The task as it was before completing it, and the version completing gave it.
     struct Undo: Equatable { var task: NaviTask; var version: Int }
     private(set) var undo: Undo?
-    var pendingConnection: Connection?
     /// A task to show because its notification was tapped.
     var openedTask: String?
     /// How many forms with unsaved text are open.
@@ -27,22 +31,26 @@ final class Store {
     var isEditing: Bool { !editors.isEmpty }
 
     let isDemo: Bool
-    /// Called when the tasks or the connection change, to tell the watch.
+    /// Called when the tasks, the waiting memories or the connection change, to tell the watch.
     var onChange: (() -> Void)?
     private var api: NaviAPI?
+    private let network: () -> URLSessionConfiguration // tests answer in Navi's place
     private var writes = 0
     private var noteSearch = ""
+    private var memoryLoads = 0
+    private var memoryShown = 0 // answers to this load and older ones are out of date
     private var session = 0 // changes on connect and disconnect, so replies from an old connection are ignored
     private var refreshing: Task<Void, Error>?
 
     var isConnected: Bool { api != nil }
 
-    init(api: NaviAPI) { isDemo = true; self.api = api }
-    init() {
+    init(api: NaviAPI) { network = { .ephemeral }; isDemo = true; self.api = api }
+    init(network: @escaping () -> URLSessionConfiguration = { .ephemeral }) {
+        self.network = network
         isDemo = CommandLine.arguments.contains("-demo")
         if isDemo { api = DemoAPI(); return }
         connection = Keychain.load()
-        api = connection.map { LiveAPI($0) }
+        api = connection.map { LiveAPI($0, configuration: network()) }
         if api != nil, let cache = Cache.load() { tasks = cache.tasks; lastSync = cache.at }
     }
 
@@ -50,15 +58,29 @@ final class Store {
 
     /// Saves the connection only after it has worked once.
     func connect(_ new: Connection) async throws {
-        if isDemo { throw NaviError.rejected("This is sample data. Open Navi normally to connect.") }
-        let candidate = LiveAPI(new)
+        if isDemo { throw NaviError.rejected("This is sample data. Open Navi normally to sign in.") }
+        let candidate = LiveAPI(new, configuration: network())
         let found = try await candidate.openTasks()
         try Keychain.save(new)
         Notifications.shared.clear()
         writes += 1; session += 1
-        connection = new; api = candidate; tasks = found; notes = []; undo = nil; syncProblem = nil; notesProblem = nil
+        connection = new; api = candidate; tasks = found; notes = []; undo = nil; syncProblem = nil; notesProblem = nil; memories = nil; memoriesProblem = nil; needsSignIn = false
         await Notifications.shared.requestAccess()
         await saved(at: Date())
+        await loadMemories()
+    }
+    /// Signs in with the account. `browser` shows a page and answers with the address it ends on.
+    func signIn(through browser: (URL) async throws -> URL) async throws {
+        if isDemo { session += 1; api = DemoAPI(); return await refresh() } // sample data has no account to ask for
+        let signIn = SignIn()
+        let new = try await signIn.connection(code: signIn.code(from: try await browser(signIn.page)), configuration: network())
+        do { try await connect(new) } catch { _ = await SignIn.end(new, configuration: network()); throw error } // or nobody would have it, but it would still work
+    }
+    /// Ends the session, then forgets everything here. Works without a connection too, and then says what is left.
+    func signOut() async {
+        let ended = if let connection { await SignIn.end(connection, configuration: network()) } else { true }
+        disconnect()
+        if !ended { failure = [failure, SignIn.leftOpen].compactMap { $0 }.joined(separator: "\n\n") }
     }
     func disconnect() {
         // Sample data must not remove the real connection of a Navi on the same device.
@@ -68,7 +90,7 @@ final class Store {
         }
         noteSearch = ""
         writes += 1; session += 1
-        connection = nil; api = nil; tasks = []; notes = []; notesTotal = 0; lastSync = nil; syncProblem = nil; notesProblem = nil; undo = nil; openedTask = nil; reminderCount = 0
+        connection = nil; api = nil; tasks = []; notes = []; notesTotal = 0; lastSync = nil; syncProblem = nil; notesProblem = nil; memories = nil; memoriesProblem = nil; undo = nil; openedTask = nil; reminderCount = 0; needsSignIn = false
         onChange?()
     }
     /// Schedules from the tasks already on the phone, for when Navi can't be reached.
@@ -78,7 +100,9 @@ final class Store {
 
     func refresh() async {
         guard isConnected else { return }
+        async let memories: Void = loadMemories()
         do { try await reload() } catch is CancellationError {} catch { if isConnected { syncProblem = error.localizedDescription } }
+        await memories
     }
     private func reload() async throws {
         if let refreshing { return try await refreshing.value }
@@ -87,8 +111,14 @@ final class Store {
             defer { refreshing = nil }
             while true {
                 guard let api else { throw NaviError.notConnected }
-                let before = writes
-                let found = try await api.openTasks()
+                let before = writes, started = session
+                let found: [NaviTask]
+                do { found = try await api.openTasks() } catch {
+                    guard started == session else { continue } // an old session's problem says nothing about the new one
+                    if error as? NaviError == .unauthorized { needsSignIn = true }
+                    throw error
+                }
+                needsSignIn = false
                 // A change made while this was loading would be overwritten by older data, so load again.
                 guard before == writes else { continue }
                 tasks = found
@@ -125,7 +155,48 @@ final class Store {
     }
     func note(_ id: String) async throws -> Note { try await send("get_note", ["id": .string(id)], as: Note.self) }
 
+    func loadMemories() async {
+        guard let api else { return }
+        let started = session
+        memoryLoads += 1
+        let load = memoryLoads // a slow old answer can't undo a change or a newer answer
+        do {
+            let found = try await api.memories()
+            guard started == session, load > memoryShown else { return }
+            memoryShown = load; memoriesProblem = nil
+            show(found)
+        } catch is CancellationError {} catch { if started == session, load > memoryShown { memoriesProblem = error.localizedDescription } }
+    }
+    private func show(_ found: Memories) {
+        let isNews = memories?.waiting != found.waiting
+        memories = found
+        if isNews { onChange?() }
+    }
+
     // MARK: Changing
+
+    private func changeMemory(_ name: String, _ arguments: [String: JSONValue]) async throws {
+        guard let api else { throw NaviError.notConnected }
+        let started = session
+        let answer = try await api.app(name, arguments)
+        guard started == session else { throw CancellationError() }
+        memoryShown = memoryLoads // anything still loading may be from before this
+        // Shown at once, so a change that was saved never looks undone if the list can't be loaded now.
+        if var now = memories { now.apply(name, arguments, answer: try? JSONDecoder().decode(Memory.self, from: answer)); show(now) }
+        await loadMemories()
+    }
+    private func changeMemory(_ name: String, _ memory: Memory, _ more: [String: JSONValue] = [:]) async throws {
+        try await changeMemory(name, more.merging(["id": .string(memory.id), "expectedVersion": .int(memory.version)]) { $1 })
+    }
+    /// Keeps a suggestion, or says that a kept one is still true.
+    func keep(_ memory: Memory) async throws { try await changeMemory("keepMemory", memory) }
+    /// Also turns down a suggestion. Either way it can be restored.
+    func forget(_ memory: Memory) async throws { try await changeMemory("forgetMemory", memory, ["forgotten": .bool(true)]) }
+    func restore(_ memory: Memory) async throws { try await changeMemory("forgetMemory", memory, ["forgotten": .bool(false)]) }
+    func delete(_ memory: Memory) async throws { try await changeMemory("deleteMemory", ["id": .string(memory.id)]) }
+    func addMemory(_ text: String, mayChange: Bool) async throws { try await changeMemory("addMemory", ["text": .string(text), "mayChange": .bool(mayChange)]) }
+    /// Saving a suggestion keeps it too.
+    func save(_ memory: Memory, text: String, mayChange: Bool) async throws { try await changeMemory("updateMemory", memory, ["text": .string(text), "mayChange": .bool(mayChange), "keep": .bool(true)]) }
 
     private func send<T: Decodable>(_ tool: String, _ arguments: [String: JSONValue], as type: T.Type) async throws -> T {
         guard let api else { throw NaviError.notConnected }
@@ -213,17 +284,23 @@ final class Store {
 
     // MARK: Apple Watch
 
-    var watchSnapshot: WatchSnapshot { WatchSnapshot(tasks: tasks, isConnected: isConnected, lastSync: lastSync) }
+    var watchSnapshot: WatchSnapshot { WatchSnapshot(tasks: tasks, isConnected: isConnected, lastSync: lastSync, memories: memories?.waiting, memoriesProblem: memoriesProblem) }
 
     /// Does what the watch asked, then answers with the newest list, so the watch always ends up showing what is really there.
     func answer(_ request: WatchRequest) async -> WatchReply {
         do {
             guard let api else { throw NaviError.notConnected }
             if request == .refresh {
+                async let memories: Void = loadMemories()
                 try await reload()
+                await memories
                 return WatchReply(snapshot: watchSnapshot)
             }
             let started = session
+            if let change = request.memoryChange {
+                try await changeMemory(change.name, change.arguments)
+                return WatchReply(snapshot: watchSnapshot)
+            }
             let changed = try await api.perform(request)
             guard started == session else { throw NaviError.notConnected }
             await apply(changed)

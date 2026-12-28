@@ -31,7 +31,7 @@ final class WatchTests: XCTestCase {
     }
 
     func testMessagesSurviveTheTrip() throws {
-        for request in [WatchRequest.refresh, .complete(id: "a", version: 3), .undo(task("a", "2026-03-10"), version: 4), .create(title: "Hi", dueDate: "2026-03-10", requestId: "r")] {
+        for request in [WatchRequest.refresh, .complete(id: "a", version: 3), .undo(task("a", "2026-03-10"), version: 4), .create(title: "Hi", dueDate: "2026-03-10", requestId: "r"), .keepMemory(id: "m", version: 1), .discardMemory(id: "m", version: 2)] {
             XCTAssertEqual(WatchMessage.decode(WatchRequest.self, from: try WatchMessage.encode(request)), request)
         }
         XCTAssertNil(WatchMessage.decode(WatchRequest.self, from: ["other": "thing"]))
@@ -63,6 +63,53 @@ final class WatchTests: XCTestCase {
     }
 
     // MARK: Changes
+
+    @MainActor func testKeepingAndDiscardingMemories() async throws {
+        let store = WatchStore(phone: DemoPhone())
+        await store.refresh()
+        XCTAssertEqual(store.memoriesWaiting, 2)
+        let first = store.memories[0], second = store.memories[1]
+        XCTAssertEqual(first.replaces, "Works at a bookshop")
+        try await store.keep(first)
+        XCTAssertEqual(store.memories, [second])
+        try await store.discard(second)
+        XCTAssertEqual(store.memoriesWaiting, 0)
+        do { try await store.keep(second); XCTFail("should fail") } catch {}
+    }
+    @MainActor func testMemoriesComeOnlyInAnswers() async throws {
+        let store = WatchStore(phone: DemoPhone())
+        await store.refresh()
+        let shown = store.memories
+        XCTAssertEqual(shown.count, 2)
+        func pushed(_ waiting: Int?, connected: Bool = true) -> WatchSnapshot {
+            var new = store.snapshot!.withoutMemories
+            new.memoriesWaiting = waiting; new.isConnected = connected; new.sentAt = Date()
+            return new
+        }
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(pushed(2)), as: UTF8.self).contains(shown[0].text), "the system stores what is pushed")
+        store.receive(pushed(2)); XCTAssertEqual(store.memories, shown)
+        store.receive(pushed(nil)); XCTAssertEqual(store.memories, shown, "the phone not knowing doesn't mean there are none")
+        store.receive(pushed(3)); XCTAssertEqual(store.memories, []); XCTAssertEqual(store.memoriesWaiting, 3)
+        await store.refresh(); XCTAssertEqual(store.memories, shown)
+        store.receive(pushed(nil, connected: false)); XCTAssertEqual(store.memories, []); XCTAssertEqual(store.memoriesWaiting, 0)
+    }
+    @MainActor func testASavedAnswerShowsEvenIfThePhoneCannotLoadTheList() async throws {
+        let store = WatchStore(phone: ForgetfulPhone())
+        await store.refresh()
+        let first = store.memories[0], second = store.memories[1]
+        try await store.keep(first)
+        XCTAssertEqual(store.memories, [second])
+        XCTAssertEqual(store.memoriesWaiting, 1)
+        try await store.discard(second)
+        XCTAssertEqual(store.memoriesWaiting, 0)
+    }
+    func testAPhoneAppWithoutMemoryStillWorks() throws {
+        var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(snapshot([task("a", "2026-03-10")]))) as! [String: Any]
+        old["memories"] = nil; old["memoriesWaiting"] = nil
+        let read = try JSONDecoder().decode(WatchSnapshot.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(read.memories)
+        XCTAssertEqual(read.tasks.map(\.id), ["a"])
+    }
 
     @MainActor func testUndoBringsBackTheDateAndReminder() async throws {
         let store = WatchStore(phone: DemoPhone())
@@ -216,5 +263,15 @@ private struct SlowFailure: Phone {
         guard case .create = request else { return try await phone.ask(request) }
         try await Task.sleep(for: .milliseconds(200))
         throw PhoneProblem.away
+    }
+}
+
+/// Makes changes, but then can't load the memories, as when iOS had closed the iPhone app and the connection drops.
+private struct ForgetfulPhone: Phone {
+    private let demo = DemoPhone()
+    func ask(_ request: WatchRequest) async throws -> WatchReply {
+        var reply = try await demo.ask(request)
+        if request != .refresh { reply.snapshot.memories = nil; reply.snapshot.memoriesWaiting = nil; reply.snapshot.memoriesProblem = "Can't reach Navi." }
+        return reply
     }
 }

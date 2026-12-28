@@ -15,6 +15,8 @@ These use real models through your Claude Code and Codex logins, so they use you
 3. The database is compared before and after. **Any change the scenario did not call for is a failure.** The route taken is recorded, not graded.
 4. In a handoff, step 2 is a new session in the other harness.
 
+Memory scenarios (`--filter-metadata kind=memory`) check both directions: that a lasting fact is suggested, and that a passing mood, a note, a task or text planted in a note is not. They also check that a kept fact is used when it matters and left out when it doesn't.
+
 Promptfoo only runs the matrix and shows results. Scenarios, seeding and grading do not depend on it (`evals/promptfoo/` is the whole adapter).
 
 Add a scenario in `evals/scenarios.ts`. The best ones come from real failures, rewritten with made-up data. A failure can be the tool's fault: see whether a clearer tool response fixes it before blaming the model. Three runs only reveal large differences.

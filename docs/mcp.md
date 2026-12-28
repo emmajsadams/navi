@@ -1,6 +1,6 @@
 # Navi MCP server (local)
 
-One store of tasks, notes, events and handoffs that every AI client on this machine shares. It replaces the parts of Todoist and Notion listed under Scope.
+One store of memory, tasks, notes, events and handoffs that every AI client on this machine shares. It replaces the parts of Todoist and Notion listed under Scope, and the memory built into Claude and ChatGPT.
 
 ## Set up
 
@@ -17,6 +17,26 @@ Any client that runs stdio MCP servers can use the same command. The first tool 
 ## Moving between clients
 
 Say "hand this off" in one client, then "continue where I left off" in another. The first calls `save_handoff`; the second calls `get_handoff`, which also returns the current state of linked tasks.
+
+## Memory
+
+What every AI should know about you without being asked. The three things Navi keeps are easy to tell apart:
+
+| | Is | Example |
+|---|---|---|
+| Memory | one short fact an AI should already know | "Vegetarian, but eats fish" |
+| Note | something you go back and read | a recipe |
+| Task | something to do | "Book the ferry" |
+
+- `get_memory` returns everything you've kept. Clients are told to call it at the start of every conversation.
+- `remember` **suggests** a fact, with your own words, the client and the date. It is not used until you press Keep in the Navi app. No tool can keep or edit a memory, so a web page or email that talks an AI into "remembering" something gets no further than the waiting list.
+- `forget_memory` stops a fact being used at once. You can restore it in the app.
+
+A fact that can change, such as a job, asks you to confirm it after six months, and until you do, clients are told it may be out of date. Navi keeps up to 60 facts of up to 300 characters each, because all of them are read in every conversation. The same fact is never kept twice. If you discard a suggestion, the same words aren't suggested again.
+
+**Turn off the built-in memory** in each client, or it will keep its own, separate copy. Whether a client reads Navi at the start of every conversation is up to the client: the instructions ask, and nothing can force it. Claude Code and Codex are tested ([evals](evals.md)); the Claude and ChatGPT apps are not yet.
+
+**What the waiting list can't stop:** a client that has both a device token and a shell, such as Claude Code, could call the app's own endpoint itself. There it can keep, edit, restore and delete facts, and read the ones that are waiting or forgotten. A `--read-only` token can do none of that: it sees only what you've kept. The waiting list stops mistakes and planted text in normal use, not a program running as you.
 
 ## Scope
 
@@ -46,9 +66,9 @@ Backups go to `~/Library/Application Support/Navi/backups`, and the newest 30 ar
     pnpm navi:token list
     pnpm navi:token revoke laptop
 
-Each device gets its own token, only its hash is stored, and the name shows up in the change history. A token has full access to your data unless you add `--read-only`, and works until revoked unless you add `--days 30`. A reminder (`remindAt`) is stored by Navi and shown by the [iPhone app](ios.md); without that app paired, nothing goes off.
+On a hosted Navi you can also make tokens in **Settings → Access tokens**. Each device gets its own token, only its hash is stored, and the name shows up in the change history. A token has full access to your data unless you add `--read-only`, and works until revoked unless you add `--days 30`. A reminder (`remindAt`) is stored by Navi and shown by the [iPhone app](ios.md); without that app paired, nothing goes off.
 
-The Claude and ChatGPT phone apps cannot connect: their connectors run on servers outside your tailnet. A [hosted version](hosting.md) is being built, where they [sign in with an account](authentication-setup.md).
+The Claude and ChatGPT phone apps cannot connect: their connectors run on servers outside your tailnet. Use a [hosted Navi](hosting.md) for those, where they [sign in with an account](authentication-setup.md).
 
 To stop sharing: `tailscale serve --https=8447 off`.
 

@@ -13,6 +13,7 @@ import type * as feeds from "../feeds.js";
 import type * as files from "../files.js";
 import type * as http from "../http.js";
 import type * as maintenance from "../maintenance.js";
+import type * as memories from "../memories.js";
 import type * as model from "../model.js";
 import type * as notes from "../notes.js";
 import type * as tasks from "../tasks.js";
@@ -32,6 +33,7 @@ declare const fullApi: ApiFromModules<{
   files: typeof files;
   http: typeof http;
   maintenance: typeof maintenance;
+  memories: typeof memories;
   model: typeof model;
   notes: typeof notes;
   tasks: typeof tasks;

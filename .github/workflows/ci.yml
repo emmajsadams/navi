@@ -6,17 +6,18 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Each merge to main finishes its own run: the next one checks only what changed after it.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 jobs:
   factory-native:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Native adapter and merge eligibility regressions
@@ -25,13 +26,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 9.15.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -40,20 +41,31 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-  ios-device-build:
-    runs-on: macos-26
-    timeout-minutes: 20
+  # GitHub's Mac machines can take a long time to get, so each app's job runs only when a change can affect it.
+  apple-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.needs.outputs.ios }}
+      watch: ${{ steps.needs.outputs.watch }}
+      mac: ${{ steps.needs.outputs.mac }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Build for a real device
-        run: xcodebuild build -quiet -project ios/Navi.xcodeproj -scheme Navi -configuration Release -destination generic/platform=iOS -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO
+          fetch-depth: 0
+      # A pull request is checked out merged into its base, so its first parent is the base.
+      - id: needs
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: bash scripts/apple-checks.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
   ios:
+    needs: apple-changes
+    if: ${{ !cancelled() && needs.apple-changes.outputs.ios != 'false' }}
     runs-on: macos-26
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Build and test in the simulator
@@ -63,10 +75,13 @@ jobs:
           id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse | .[].value[] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl bootstatus "$id" -b
           xcodebuild test -project ios/Navi.xcodeproj -scheme Navi -destination "id=$id" -derivedDataPath ios/build -resultBundlePath ios/build/tests.xcresult CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning: .*swift|Test [Cc]ase|Executed|TEST|\*\*"
+      - name: Build for a real device
+        if: ${{ !cancelled() }}
+        run: xcodebuild build -quiet -project ios/Navi.xcodeproj -scheme Navi -configuration Release -destination generic/platform=iOS -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path ios/build/tests.xcresult --output-path ios/build/screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ios-screenshots-${{ github.sha }}
@@ -74,10 +89,12 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
   watch:
+    needs: apple-changes
+    if: ${{ !cancelled() && needs.apple-changes.outputs.watch != 'false' }}
     runs-on: macos-26
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # Signed to run locally, unlike the iPhone job: the complication reads the app's data through an app group, which needs a signature.
@@ -107,7 +124,7 @@ jobs:
           mkdir -p ios/build/diagnostics
           cp ~/Library/Logs/DiagnosticReports/Navi* ios/build/diagnostics/ || echo "No crash reports"
           xcrun simctl spawn "$WATCH" log show --style compact --last 30m --predicate 'eventMessage CONTAINS "com.emmajsadams.navi" AND process IN {"installcoordinationd", "installd", "runningboardd", "Carousel"}' > ios/build/diagnostics/system.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
         with:
           name: watch-diagnostics-${{ github.sha }}-${{ github.run_attempt }}
@@ -117,7 +134,7 @@ jobs:
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path ios/build/tests.xcresult --output-path ios/build/screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: watch-screenshots-${{ github.sha }}
@@ -125,10 +142,12 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
   mac:
+    needs: apple-changes
+    if: ${{ !cancelled() && needs.apple-changes.outputs.mac != 'false' }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Build and test the Mac app
@@ -137,12 +156,12 @@ jobs:
           xcodebuild -version
           xcodebuild test -project mac/Navi.xcodeproj -scheme Navi -destination platform=macOS -derivedDataPath mac/build -resultBundlePath mac/build/tests.xcresult | grep -E "error:|warning: .*swift|Test [Cc]ase|Executed|TEST|\*\*"
       - name: Build the version people run
-        if: always()
+        if: ${{ !cancelled() }}
         run: xcodebuild build -quiet -project mac/Navi.xcodeproj -scheme Navi -configuration Release -destination generic/platform=macOS -derivedDataPath mac/build
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path mac/build/tests.xcresult --output-path mac/build/screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mac-screenshots-${{ github.sha }}
@@ -153,13 +172,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 9.15.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -169,7 +188,7 @@ jobs:
       - name: Start a throwaway local backend for the signed-in tests
         run: NAVI_PORT=3310 pnpm navi:setup
       - run: pnpm test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: browser-evidence-${{ github.sha }}

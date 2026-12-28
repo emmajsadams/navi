@@ -7,7 +7,8 @@ struct SettingsView: View {
     @Environment(\.scenePhase) private var phase
     @State private var access: UNAuthorizationStatus?
     @State private var testSent = false
-    @State private var confirmDisconnect = false
+    @State private var confirmSignOut = false
+    @State private var signingOut = false
 
     var body: some View {
         NavigationStack {
@@ -31,55 +32,17 @@ struct SettingsView: View {
                         LabeledContent("Server") { Text(store.isDemo ? "Sample data" : store.connection?.url.host() ?? "").quiet }
                         LabeledContent("Last synced") { Text(store.lastSync?.formatted(.relative(presentation: .named)) ?? "Never").quiet }
                         Button("Sync now") { Task { await store.refresh() } }
-                        Button("Disconnect this phone") { confirmDisconnect = true } // asks first; red is kept for overdue and problems
+                        Button(signingOut ? "Signing out…" : "Sign out of this phone") { confirmSignOut = true }.disabled(signingOut) // asks first; red is kept for overdue and problems
                     } header: { Text("Connection").quiet }
                 }.panelRow()
             }
             .panels()
             .navigationTitle("Settings")
-            .confirmationDialog("Disconnect this phone?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
-                Button("Disconnect", role: .destructive) { store.disconnect() }
-            } message: { Text(Connection.disconnectMessage(store.connection)) }
+            .confirmationDialog("Sign out of Navi on this phone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+                Button("Sign out", role: .destructive) { signingOut = true; Task { await store.signOut(); signingOut = false } }
+            } message: { Text(Connection.signOutMessage(store.connection)) }
             .task(id: phase) { await check(); await store.syncReminders() }
         }
     }
     private func check() async { access = await Notifications.shared.status() }
-}
-
-struct ConnectView: View {
-    @Environment(Store.self) private var store
-    @State private var address = Connection.hosted
-    @State private var token = ""
-    @State private var connecting = false
-
-    var body: some View {
-        Form {
-            Group {
-                Section {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Mark()
-                        Text("Connect to your Navi").font(.title2.bold())
-                        step(1, "On your computer, run this in the Navi folder:")
-                        Text("pnpm navi:hosted token prod pair iphone").font(.callout.monospaced()).textSelection(.enabled).padding(.leading, 28)
-                        step(2, "Point this phone's Camera at the code it prints.")
-                    }.padding(.vertical, 8)
-                }
-                Section {
-                    TextField("Address", text: $address, prompt: Text("https://…/mcp").quiet).accessibilityLabel("Address").keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("Token (navi_…)", text: $token, prompt: Text("Token (navi_…)").quiet).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    if connecting { ProgressView() } else { Button("Connect", action: connect).disabled(Connection(address: address, token: token) == nil) }
-                } header: { Text("Or enter it by hand").quiet }
-            }.panelRow()
-        }
-        .panels()
-        .navigationTitle("Navi")
-    }
-    private func step(_ n: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) { Text("\(n).").bold().frame(width: 20, alignment: .leading); Text(text) }
-    }
-    private func connect() {
-        guard let new = Connection(address: address, token: token) else { return }
-        connecting = true
-        Task { await store.attempt { try await store.connect(new) }; connecting = false }
-    }
 }

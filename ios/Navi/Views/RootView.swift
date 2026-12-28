@@ -5,6 +5,14 @@ struct RootView: View {
     @State private var tab = "today"
     @State private var opened: NaviTask?
 
+    /// Red is only for overdue tasks and problems.
+    init() { let look = UITabBarAppearance()
+        for item in [look.stackedLayoutAppearance, look.inlineLayoutAppearance, look.compactInlineLayoutAppearance] {
+            for state in [item.normal, item.selected] { state.badgeBackgroundColor = .swipe }
+        }
+        UITabBar.appearance().standardAppearance = look
+        UITabBar.appearance().scrollEdgeAppearance = look }
+
     var body: some View {
         @Bindable var store = store
         Group {
@@ -13,25 +21,21 @@ struct RootView: View {
                     TodayView().tabItem { Label("Today", systemImage: "sun.max") }.tag("today")
                     BrowseView().tabItem { Label("Tasks", systemImage: "checklist") }.tag("tasks")
                     NotesView().tabItem { Label("Notes", systemImage: "note.text") }.tag("notes")
+                    MemoryView().tabItem { Label("Memory", systemImage: "brain") }.tag("memory").badge(store.memories?.waiting.count ?? 0)
                     SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag("settings")
                 }
             } else {
-                NavigationStack { ConnectView() }
+                NavigationStack { SignInView() }
             }
         }
         .task { await store.syncReminders(); await store.refresh() }
+        .onChange(of: store.isConnected) { tab = "today" }
         .onChange(of: store.openedTask, initial: true) { _, id in open(id) }
         .onChange(of: store.tasks) { open(store.openedTask) }
         .onChange(of: store.isEditing) { open(store.openedTask) }
         .onChange(of: opened) { open(store.openedTask) }
         .sheet(item: $opened) { TaskEditor(task: $0) }
         .modifier(FailureAlert(text: Binding { store.isEditing ? nil : store.failure } set: { store.failure = $0 }))
-        .alert("Connect to this Navi?", isPresented: Binding { store.pendingConnection != nil && !store.isEditing } set: { if !$0 { store.pendingConnection = nil } }, presenting: store.pendingConnection) { new in
-            Button("Connect") { Task { await store.attempt { try await store.connect(new) } } }
-            Button("Cancel", role: .cancel) {}
-        } message: { new in
-            Text("\(new.url.host() ?? "")\n\nOnly continue if you just made this code yourself.\(store.connection == nil ? "" : " It replaces your current connection.")")
-        }
     }
 
     private func open(_ id: String?) {
@@ -90,7 +94,7 @@ struct Panels: ViewModifier {
     func body(content: Content) -> some View { content.scrollContentBackground(.hidden).background(Color(.background)) }
 }
 extension UIColor {
-    /// The accent for light mode, in both modes: iOS puts white on swipe buttons, which the pale dark-mode accent would hide.
+    /// The accent for light mode, in both modes: iOS puts white on swipe buttons, and tab badges, which the pale dark-mode accent would hide.
     static let swipe = UIColor(resource: .accent).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
 }
 /// For headings, footers, values and prompts, where the system's own grey is too pale on Navi's background.
@@ -143,6 +147,7 @@ struct SyncProblemRow: View {
                 }.font(.footnote)
             } icon: { Image(systemName: "wifi.exclamationmark").foregroundStyle(Color(.overdue)) }
             .panelRow()
+            if store.needsSignIn { SignInButton().panelRow() }
         }
     }
 }
