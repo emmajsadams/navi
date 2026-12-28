@@ -178,7 +178,7 @@ final class NaviUITests: XCTestCase {
         start()
         app.typeKey(",", modifierFlags: .command)
         app.buttons["Sign Out…"].click()
-        let confirm = app.buttons["Sign Out"].firstMatch
+        let confirm = app.sheets.buttons["Sign Out"].firstMatch // the Touch Bar has one too
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         shot("sign-out")
         confirm.click()
@@ -186,15 +186,25 @@ final class NaviUITests: XCTestCase {
         XCTAssertFalse(app.textFields.firstMatch.exists || app.secureTextFields.firstMatch.exists, "no address or token to fill in")
         app.typeKey("w", modifierFlags: .command) // Settings
         shot("sign-in")
-        app.buttons["Sign In"].firstMatch.click()
+        app.windows.buttons["Sign In"].firstMatch.click()
         XCTAssertTrue(app.buttons["task-2"].waitForExistence(timeout: 5))
     }
     @MainActor func testAnEndedSessionKeepsTheListAndOffersSignIn() {
         start("-session-ended", "YES")
         app.typeKey("r", modifierFlags: .command)
-        XCTAssertTrue(app.buttons["Sign In"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.windows.buttons["Sign In"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["task-2"].exists)
         shot("session-ended")
+        // A sheet covers that button, so it has its own.
+        app.typeKey("n", modifierFlags: .command)
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        title(in: sheet).click(); title(in: sheet).typeText("Buy stamps")
+        XCTAssertTrue(sheet.buttons["Sign In"].exists)
+        shot("session-ended-sheet")
+        sheet.buttons["Sign In"].click()
+        XCTAssertTrue(sheet.buttons["Sign In"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(title(in: sheet).value as? String, "Buy stamps")
     }
 
     @MainActor func testScreenshotsInLightAndDark() {

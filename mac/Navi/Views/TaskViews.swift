@@ -206,6 +206,7 @@ struct NewTaskSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("New task").font(.title2.bold())
             TaskForm(edit: edit)
+            SignInAgain()
             HStack {
                 Spacer()
                 Button("Cancel") { if edit.isChanged { confirmDiscard = true } else { model.newTask = nil } }.keyboardShortcut(.cancelAction).disabled(edit.saving)

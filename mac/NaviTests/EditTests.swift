@@ -427,6 +427,34 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(store.syncProblem, "You're signed out of Navi. Sign in again.")
         XCTAssertEqual(model.newTask?.draft.title, "Half typed")
         XCTAssertEqual(NaviError.notConnected.localizedDescription, "Sign in to Navi first.")
+        XCTAssertFalse(NaviError.unreachable.localizedDescription.contains("Tailscale"))
+    }
+    /// The tasks and the memories are asked for together, and the session can end in between.
+    private actor EndsBetween: NaviAPI {
+        private var refused = false
+        func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data {
+            for _ in 0..<10_000 where !refused { await Task.yield() }
+            for _ in 0..<200 { await Task.yield() } // the refusal is shown first
+            return try JSONEncoder().encode(TaskPage(tasks: [], truncated: false))
+        }
+        func app(_ name: String, _ arguments: [String: JSONValue]) async throws -> Data { refused = true; throw NaviError.unauthorized }
+    }
+    func testAnOlderAnswerDoesNotHideThatTheSessionEnded() async {
+        let store = Store(api: EndsBetween())
+        await store.refresh()
+        XCTAssertNotNil(store.lastSync, "the tasks did arrive")
+        XCTAssertTrue(store.needsSignIn)
+        XCTAssertEqual(store.syncProblem, NaviError.unauthorized.localizedDescription)
+    }
+    /// Two windows have the button. A second session would stay open with nobody using it.
+    func testOnlyOneSignInAtATime() async throws {
+        let first = Task { try await store.signIn { $0 } }
+        for _ in 0..<100 where !store.isSigningIn { await Task.yield() }
+        XCTAssertTrue(store.isSigningIn)
+        do { try await store.signIn { $0 }; XCTFail("should not start") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        try await first.value
+        XCTAssertFalse(store.isSigningIn)
+        XCTAssertTrue(store.isConnected)
     }
     func testSigningOutForgetsEverythingAndSigningInStartsAgain() async throws {
         let model = AppModel(store: store)
@@ -466,9 +494,11 @@ final class EditTests: XCTestCase {
         let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any])
         XCTAssertEqual(info["NSPrivacyTracking"] as? Bool, false)
         let collected = try XCTUnwrap(info["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
-        XCTAssertEqual(collected.map { $0["NSPrivacyCollectedDataType"] as? String }, ["NSPrivacyCollectedDataTypeOtherUserContent"], "tasks and notes are kept on the hosted site")
-        XCTAssertEqual(collected.first?["NSPrivacyCollectedDataTypeLinked"] as? Bool, true)
-        XCTAssertEqual(collected.first?["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
+        XCTAssertEqual(collected.map { $0["NSPrivacyCollectedDataType"] as? String }, ["NSPrivacyCollectedDataTypeOtherUserContent", "NSPrivacyCollectedDataTypeEmailAddress", "NSPrivacyCollectedDataTypeUserID"], "tasks and notes are kept on the hosted site, for the account that signed in")
+        for kind in collected {
+            XCTAssertEqual(kind["NSPrivacyCollectedDataTypeLinked"] as? Bool, true)
+            XCTAssertEqual(kind["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
+        }
         let used = try XCTUnwrap(info["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
         XCTAssertEqual(used.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" }?["NSPrivacyAccessedAPITypeReasons"] as? [String], ["CA92.1"])
     }

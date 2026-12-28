@@ -21,22 +21,33 @@ struct SignInView: View {
 struct SignInButton: View {
     @Environment(Store.self) private var store
     @Environment(\.webAuthenticationSession) private var browser
-    @State private var working = false
     @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(working ? "Signing In…" : "Sign In", action: signIn).buttonStyle(MainButton()).disabled(working)
+            Button(store.isSigningIn ? "Signing In…" : "Sign In", action: signIn).buttonStyle(MainButton()).disabled(store.isSigningIn)
             if let problem {
                 Label { Text(problem).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.circle").foregroundStyle(Color.overdue) }.font(.callout)
             }
         }
     }
     private func signIn() {
-        working = true; problem = nil
+        problem = nil
         Task {
             do { try await store.signIn(with: browser) } catch is CancellationError {} catch { problem = error.localizedDescription }
-            working = false
+        }
+    }
+}
+
+/// For a sheet, which covers the button in the sidebar. What was typed stays.
+struct SignInAgain: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        if store.needsSignIn {
+            PanelBox {
+                Notice(text: "You're signed out of Navi. Sign in again, then save. What you typed stays here.", icon: "person.crop.circle.badge.exclamationmark")
+                SignInButton().padding([.horizontal, .bottom], 12)
+            }
         }
     }
 }

@@ -43,7 +43,7 @@ enum NaviError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notConnected: Self.notSignedIn
-        case .unreachable: "Can't reach Navi. Check your internet connection, and Tailscale if you use it, then try again."
+        case .unreachable: "Can't reach Navi. Check your internet connection, then try again."
         case .unauthorized: Self.signedOut
         case .conflict: "This was changed somewhere else, so nothing was saved. You're now seeing the latest version. Try again."
         case .noMemory: "This Navi doesn't have memory yet. Update Navi where it runs, then try again."

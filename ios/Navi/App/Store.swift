@@ -20,6 +20,9 @@ final class Store {
     private(set) var memoriesProblem: String?
     /// The session has ended. What was saved stays readable.
     private(set) var needsSignIn = false
+    /// One at a time: the button can be on screen twice, and a session nobody ends up using would stay open.
+    private(set) var isSigningIn = false
+    private var isSigningOut = false
     /// A change that did not go through. Shown as an alert.
     var failure: String?
     /// The task as it was before completing it, and the version completing gave it.
@@ -41,6 +44,7 @@ final class Store {
     private var memoryLoads = 0
     private var memoryShown = 0 // answers to this load and older ones are out of date
     private var session = 0 // changes on connect and disconnect, so replies from an old connection are ignored
+    private var refusals = 0 // times Navi said the session has ended
     private var refreshing: Task<Void, Error>?
 
     var isConnected: Bool { api != nil }
@@ -72,12 +76,15 @@ final class Store {
     }
     /// Signs in with the account. `browser` shows a page and answers with the address it ends on.
     func signIn(through browser: (URL) async throws -> URL) async throws {
+        guard !isSigningIn, !isSigningOut else { throw CancellationError() }
+        isSigningIn = true
+        defer { isSigningIn = false }
         if isDemo { session += 1; api = DemoAPI(); return await refresh() } // sample data has no account to ask for
         let signIn = SignIn()
         let new = try await signIn.connection(code: signIn.code(from: try await browser(signIn.page)), configuration: network())
         do { try await connect(new) } catch { _ = await SignIn.end(new, configuration: network()); throw error } // or nobody would have it, but it would still work
     }
-    /// Shows the page in Apple's own sheet, which leaves nobody signed in there afterwards.
+    /// Shows the page in Apple's own sheet. On a Mac that is the browser, in a private window if it has them for this.
     func signIn(with browser: WebAuthenticationSession) async throws {
         try await signIn { page in
             do { return try await browser.authenticate(using: page, callbackURLScheme: SignIn.scheme, preferredBrowserSession: .ephemeral) }
@@ -86,6 +93,8 @@ final class Store {
     }
     /// Ends the session, then forgets everything here. Works without a connection too, and then says what is left.
     func signOut() async {
+        isSigningOut = true
+        defer { isSigningOut = false }
         let ended = if let connection { await SignIn.end(connection, configuration: network()) } else { true }
         disconnect()
         if !ended { failure = [failure, SignIn.leftOpen].compactMap { $0 }.joined(separator: "\n\n") }
@@ -119,18 +128,19 @@ final class Store {
             defer { refreshing = nil }
             while true {
                 guard let api else { throw NaviError.notConnected }
-                let before = writes, started = session
+                let before = writes, started = session, refused = refusals
                 let found: [NaviTask]
                 do { found = try await api.openTasks() } catch {
                     guard started == session else { continue } // an old session's problem says nothing about the new one
                     if error as? NaviError == .unauthorized { needsSignIn = true }
                     throw error
                 }
-                needsSignIn = false
+                let isCurrent = refused == refusals // if not, the session ended after these were read
+                if isCurrent { needsSignIn = false }
                 // A change made while this was loading would be overwritten by older data, so load again.
                 guard before == writes else { continue }
                 tasks = found
-                syncProblem = nil
+                if isCurrent { syncProblem = nil }
                 if let id = openedTask, !found.contains(where: { $0.id == id }) { openedTask = nil }
                 await saved(at: Date())
                 return
@@ -176,7 +186,7 @@ final class Store {
         } catch is CancellationError {} catch {
             guard started == session, load > memoryShown else { return }
             memoriesProblem = error.localizedDescription
-            if error as? NaviError == .unauthorized { needsSignIn = true; syncProblem = memoriesProblem }
+            if error as? NaviError == .unauthorized { refusals += 1; needsSignIn = true; syncProblem = memoriesProblem }
         }
     }
     private func show(_ found: Memories) {
@@ -225,7 +235,7 @@ final class Store {
         let report = report ?? { self.failure = $0 }
         do { try await change(); return true }
         catch is CancellationError { return false }
-        catch NaviError.unreachable { report("Can't reach Navi, so this may not have been saved. Check your internet connection, and Tailscale if you use it, then try again."); return false }
+        catch NaviError.unreachable { report("Can't reach Navi, so this may not have been saved. Check your internet connection, then try again."); return false }
         catch { report(error.localizedDescription); await refresh(); return false }
     }
 
@@ -319,7 +329,7 @@ final class Store {
             if case .complete(let id, _) = request { Notifications.shared.clearFailure(task: id) }
             return WatchReply(snapshot: watchSnapshot, version: changed.first?.version)
         } catch NaviError.unreachable where request != .refresh {
-            return WatchReply(snapshot: watchSnapshot, problem: "Your iPhone can't reach Navi, so this may not have been saved. Check its internet connection, and Tailscale if you use it, then try again.", isUnsure: true)
+            return WatchReply(snapshot: watchSnapshot, problem: "Your iPhone can't reach Navi, so this may not have been saved. Check its internet connection, then try again.", isUnsure: true)
         } catch {
             if request != .refresh { await refresh() }
             return WatchReply(snapshot: watchSnapshot, problem: error is CancellationError ? NaviError.notConnected.localizedDescription : error.localizedDescription)

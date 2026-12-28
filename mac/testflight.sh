@@ -64,6 +64,9 @@ codesign -dvv "$app" 2>&1 | grep -q '^Authority=Apple Distribution' || fail "The
 [ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.emmajsadams.navi ] || fail "Wrong bundle ID"
 [ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" = "$build" ] || fail "The build number is not $build"
 codesign -d --entitlements - --xml "$app" 2>/dev/null > "$out/entitlements.plist"
+# TestFlight can't use a Mac build without these, though other Mac apps can go without.
+[ -f "$app/Contents/embedded.provisionprofile" ] || fail "The app has no provisioning profile"
+[ "$(plutil -extract 'com\.apple\.application-identifier' raw "$out/entitlements.plist" 2>/dev/null)" = "$team.com.emmajsadams.navi" ] || fail "The signature has the wrong application identifier, or none"
 for right in app-sandbox network.client; do
   [ "$(plutil -extract "$(printf 'com.apple.security.%s' "$right" | sed 's/\./\\./g')" raw "$out/entitlements.plist")" = true ] || fail "The app is missing $right"
 done

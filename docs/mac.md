@@ -23,6 +23,8 @@ Press **Sign In** and use the same account as on [the website](https://navi.emma
 
 A Mac connected with a token by an older version keeps working until you sign out. The app can no longer be connected with a token, or to a Navi running on a Mac.
 
+**Coming from a copy you built before TestFlight:** quit it and delete it from Applications first, so only one Navi sends reminders. macOS asks again whether Navi may send notifications. Choose **Allow**, or reminders stay silent. Tasks appear after the first sync.
+
 If you change between the TestFlight copy and one you built, macOS may ask whether the new copy can use the saved session. Choose **Always Allow**. If you refused, Navi can't replace or remove the old one: delete the `com.emmajsadams.navi` item in Keychain Access, then sign in again.
 
 ## Reminders

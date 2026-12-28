@@ -126,6 +126,7 @@ struct MemorySheet: View {
                 Text("One short fact, up to 300 characters.").font(.caption).foregroundStyle(Color.inkQuiet)
                 Toggle("This can change, so check with me after six months", isOn: $edit.mayChange)
             }.disabled(edit.saving).padding(20)
+            SignInAgain().padding([.horizontal, .bottom], 20)
             Hairline()
             HStack {
                 Spacer()

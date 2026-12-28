@@ -112,6 +112,7 @@ struct NewNoteSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             NoteForm(edit: edit)
+            SignInAgain().padding([.horizontal, .bottom], 14)
             Hairline()
             HStack {
                 Spacer()

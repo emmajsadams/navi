@@ -21,24 +21,22 @@ struct SignInView: View {
 struct SignInButton: View {
     @Environment(Store.self) private var store
     @Environment(\.webAuthenticationSession) private var browser
-    @State private var working = false
     @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button(action: signIn) {
-                Text(working ? "Signing in…" : "Sign in").bold().foregroundStyle(Color(.background)).frame(maxWidth: .infinity)
-            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(working)
+                Text(store.isSigningIn ? "Signing in…" : "Sign in").bold().foregroundStyle(Color(.background)).frame(maxWidth: .infinity)
+            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(store.isSigningIn)
             if let problem {
                 Label { Text(problem) } icon: { Image(systemName: "exclamationmark.circle").foregroundStyle(Color(.overdue)) }.font(.footnote)
             }
         }
     }
     private func signIn() {
-        working = true; problem = nil
+        problem = nil
         Task {
             do { try await store.signIn(with: browser) } catch is CancellationError {} catch { problem = error.localizedDescription }
-            working = false
         }
     }
 }
