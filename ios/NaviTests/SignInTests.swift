@@ -170,6 +170,7 @@ final class SignInTests: XCTestCase {
             while store.connection?.token == secret { await Task.yield() }
             while store.notes.isEmpty, store.memoriesProblem == nil {
                 XCTAssertFalse(store.notesLoaded, "it isn't known yet that there are none")
+                XCTAssertEqual(store.notesTotal, 0, "or the list says it shows 0 of them")
                 await Task.yield()
             }
             XCTAssertEqual(store.notes.map(\.title), ["Paint"], "notes don't wait for a slow answer about memory")

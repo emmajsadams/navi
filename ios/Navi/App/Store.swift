@@ -71,7 +71,7 @@ final class Store {
         try Keychain.save(new)
         Notifications.shared.clear()
         writes += 1; session += 1
-        connection = new; api = candidate; tasks = found; notes = []; notesLoaded = false; undo = nil; syncProblem = nil; notesProblem = nil; memories = nil; memoriesProblem = nil; needsSignIn = false
+        connection = new; api = candidate; tasks = found; notes = []; notesTotal = 0; notesLoaded = false; undo = nil; syncProblem = nil; notesProblem = nil; memories = nil; memoriesProblem = nil; needsSignIn = false
         await saved(at: Date())
         askAboutReminders()
         async let memories: Void = loadMemories()
