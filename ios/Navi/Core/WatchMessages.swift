@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the iPhone and Apple Watch apps send each other. The watch can't join the tailnet, so the phone calls Navi for it
+/// What the iPhone and Apple Watch apps send each other. The watch holds no access token, so the phone calls Navi for it
 /// and the token never leaves the phone.
 
 /// The tasks a watch needs, cut down to fit in one message.

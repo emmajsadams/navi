@@ -1,6 +1,6 @@
 import Foundation
 
-/// Made-up data kept in memory, for UI tests and screenshots. Used only when launched with `-demo`. Adding `-offline` makes every change fail; `-lose-connection` lets a note load once and then never again.
+/// Made-up data kept in memory, for UI tests and screenshots. Used only when launched with `-demo`. Adding `-offline` makes every change fail; `-lose-connection` lets a note load once and then never again; `-lose-note` does the same as if it had been deleted.
 actor DemoAPI: NaviAPI {
     private var tasks: [NaviTask]
     private var notes: [Note]
@@ -25,7 +25,11 @@ actor DemoAPI: NaviAPI {
     }
 
     func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data {
-        if tool == "get_note", CommandLine.arguments.contains("-lose-connection") { defer { noteReads += 1 }; if noteReads > 0 { throw NaviError.unreachable } }
+        if tool == "get_note" {
+            defer { noteReads += 1 }
+            if noteReads > 0, CommandLine.arguments.contains("-lose-connection") { throw NaviError.unreachable }
+            if noteReads > 0, CommandLine.arguments.contains("-lose-note") { throw NaviError.rejected("This note was deleted.") }
+        }
         if CommandLine.arguments.contains("-offline"), !tool.hasPrefix("find"), !tool.hasPrefix("get") { throw NaviError.unreachable }
         let encoder = JSONEncoder()
         switch tool {
