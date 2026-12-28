@@ -6,7 +6,7 @@ GitHub Issues in emmajsadams/navi are the source of truth for scope, acceptance,
 - Write a failing behavioral test, observe the failure, implement, then run the full relevant suite.
 - Use pnpm and the checked-in lockfile. Run lint, typecheck, test, build and test:e2e before review.
 - UI work requires real Playwright desktop and mobile evidence, not just source inspection. Include browser console errors, traces/screenshots and the tested commit SHA.
-- Every PR must show what was run, with at least one screenshot and one video in its description. This includes PRs with no interface change.
+- Every PR must show what was run, with at least one screenshot and one video in its description. This includes PRs with no interface change. The only exception is Dependabot's automatic upgrades (docs/dependencies.md).
   - Interface changes: show the changed screens and record the changed flow in the running app, on each affected platform (desktop and mobile for web).
   - Everything else: show and record the commands running, with their real output.
   - Caption each one with what it shows and the commit SHA it was captured on. Capture again if a later commit changes what it shows.
