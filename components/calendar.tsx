@@ -1,6 +1,6 @@
 "use client";
 import { ChevronLeft, ChevronRight, MapPin, Plus, Repeat, Rss, Trash2 } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { addDays, daysBetween } from "../lib/calendar";
 import { dayLabel, eventTime, layoutDay, localStamp, longDay, monthGrid, onDay, onThisClock, repeatLabel, time, weekOf, zone, type Event, type Recurrence, type Shown, type Task } from "../lib/view";
@@ -9,6 +9,8 @@ import { Loading } from "./tasks";
 import { Dialog } from "./ui";
 import { CalendarLinks } from "./settings";
 
+/** Events last seen for some days, shown while they are checked again. Changing an event here forgets them. Leaving for the sign-in page reloads everything, which clears it. */
+const seen = new Map<string, Shown[]>();
 /** Events overlapping from..to on this device's clock. Null until loaded; with keep, the previous days' events until then. */
 export function useEvents(from: string, to: string, keep = false) {
   const { call, changes } = useNavi();
@@ -21,12 +23,14 @@ export function useEvents(from: string, to: string, keep = false) {
     const load = () => call<{ events: Event[] }>("events", { from: addDays(from, -1), to: addDays(to, 1), limit: 2000 }).then((r) => {
       if (!current) return;
       setProblem(null);
-      setFound({ key, events: r.events.map((e) => onThisClock(e)).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.from.localeCompare(b.from)) });
+      const events = r.events.map((e) => onThisClock(e)).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.from.localeCompare(b.from));
+      seen.set(key, events);
+      setFound({ key, events });
     }, () => { if (current) { setProblem("Couldn’t load your events. Trying again."); retry = setTimeout(load, 4000); } });
     void load();
     return () => { current = false; clearTimeout(retry); };
   }, [call, changes, from, to, key]);
-  return { events: keep || found?.key === key ? (found?.events ?? null) : null, problem };
+  return { events: (found?.key === key ? found.events : seen.get(key)) ?? (keep ? (found?.events ?? null) : null), problem };
 }
 
 type Draft = { event: Event | null; start: string; end: string };
@@ -38,15 +42,15 @@ const HOUR = 52;
 
 export function CalendarPage() {
   const { data, today, openTask } = useNavi();
-  const router = useRouter(), asked = useSearchParams().get("day");
+  const asked = useSearchParams().get("day");
   const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && Number.isFinite(Date.parse(asked)) ? asked : today;
   const [mode, setMode] = useState<"month" | "week">("month");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [sharing, setSharing] = useState(false);
   const days = useMemo(() => (mode === "month" ? monthGrid(day) : weekOf(day)), [mode, day]);
   const loaded = useEvents(days[0], days[days.length - 1], true), events = loaded.events ?? [];
-  if (!data) return <Loading />;
-  const go = (to: string) => router.replace(`/calendar?day=${to}`, { scroll: false });
+  if (!data) return <Loading title="Calendar" unseen />;
+  const go = (to: string) => history.replaceState(null, "", `/calendar?day=${to}`);
   const move = (n: number) => {
     if (mode === "week") return go(addDays(day, 7 * n));
     const [y, m, d] = day.split("-").map(Number), last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
@@ -184,7 +188,7 @@ function EventDialog({ draft, onClose }: { draft: Draft; onClose: () => void }) 
       }
     });
     setSaving(false);
-    if (ok) onClose();
+    if (ok) { seen.clear(); onClose(); }
   }
   const type = form.allDay ? "date" : "datetime-local";
   return <Dialog title={old ? "Edit event" : "New event"} onClose={close}>
@@ -202,7 +206,7 @@ function EventDialog({ draft, onClose }: { draft: Draft; onClose: () => void }) 
       <label className="wide">Location<input value={form.location} maxLength={500} onChange={(e) => set({ location: e.target.value })} /></label>
       <label className="wide">Notes<textarea rows={3} value={form.description} onChange={(e) => set({ description: e.target.value })} /></label>
       <footer className="wide">
-        {old ? <button type="button" onClick={async () => { if (await attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: true }))) { onClose(); toast(`Moved to trash: ${old.title}`, { action: { label: "Undo", run: () => void attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: false })) } }); } }}><Trash2 size={16} />{old.recurrence ? "Trash all" : "Trash"}</button> : <span />}
+        {old ? <button type="button" onClick={async () => { if (await attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: true }))) { seen.clear(); onClose(); toast(`Moved to trash: ${old.title}`, { action: { label: "Undo", run: () => void attempt(() => call("setTrashed", { type: "event", id: old.id, trashed: false }).finally(() => seen.clear())) } }); } }}><Trash2 size={16} />{old.recurrence ? "Trash all" : "Trash"}</button> : <span />}
         <button className="primary" disabled={saving || bad || !form.title.trim() || (!!old && !dirty)}>{saving ? "Saving…" : "Save"}</button>
       </footer>
     </form>

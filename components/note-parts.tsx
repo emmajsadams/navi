@@ -3,7 +3,7 @@ import { ChevronRight, Folder, FolderOpen, NotebookPen, Pin, RotateCcw } from "l
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { NoteSummary } from "../lib/view";
 import { useNavi } from "./provider";
-import { Dialog, Empty } from "./ui";
+import { Dialog, Empty, Waiting } from "./ui";
 
 const inside = (folder: string | null, path: string) => folder === path || !!folder?.startsWith(`${path}/`);
 /** Every folder that holds a note, and the folders above it. */
@@ -80,7 +80,7 @@ export function TrashedNotes() {
   const [notes, setNotes] = useState<{ list: NoteSummary[]; total: number } | null>(null), [problem, setProblem] = useState<string | null>(null);
   useEffect(() => { let here = true; call<{ notes: NoteSummary[]; total: number }>("notes", { trashed: true, limit: 100 }).then((r) => { if (here) { setNotes({ list: r.notes, total: r.total }); setProblem(null); } }, (e: Error) => { if (here) setProblem(e.message); }); return () => { here = false; }; }, [call, changes]);
   if (problem) return <p className="hint bad" role="alert">{problem}</p>;
-  if (!notes) return <p className="loading" role="status">Loading…</p>;
+  if (!notes) return <Waiting />;
   if (!notes.list.length) return <Empty title="The trash is empty" />;
   return <><ul className="plain">{notes.list.map((n) => <li key={n.id}><span>{n.title}<small>{n.folder ?? "No folder"}</small></span>
     <button aria-label={`Restore ${n.title}`} onClick={async () => { if (await attempt(() => call("setTrashed", { type: "note", id: n.id, trashed: false }))) toast(`Restored: ${n.title}`); }}><RotateCcw size={15} />Restore</button></li>)}</ul>
