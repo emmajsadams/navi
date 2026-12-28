@@ -47,7 +47,7 @@ In an Xcode colour set, write a full component as `"1.000"`. Xcode reads `"1"` a
 - An overdue task has a red checkbox and a red date. The date always says it too, so colour is never the only sign.
 - Priority is written in words (Urgent, High, Medium) with a flag, in the secondary colour. It has no colour of its own, because red already means overdue.
 - While something loads, show what is already known, such as the heading or a note's title. Plain placeholder rows appear only after a third of a second, and nothing pulses or spins.
-- One main button per screen, filled with the accent colour. Everything else is quiet.
+- One main button per screen, filled with the accent colour. Everything else is quiet. While signed out that is Sign in, except in a sheet, where it stays Save.
 - iPhone and Watch use the system font and standard controls, so text size and accessibility settings work.
 - On an open iPhone Duo, lists sit beside what they open ([#32](https://github.com/emmajsadams/navi/issues/32)).
 

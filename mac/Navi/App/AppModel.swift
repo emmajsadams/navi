@@ -57,6 +57,8 @@ final class AppModel {
         if let taskId, tasks[taskId] == nil { self.taskId = nil }
     }
     func notesChanged() async {
+        // One that couldn't open, such as when the session had ended.
+        for edit in notes.values where edit.note == nil && edit.problem != nil { await edit.load(from: store) }
         for summary in store.notes { if let edit = notes[summary.id], let note = edit.note, note.version < summary.version { await edit.load(from: store) } }
     }
 
@@ -176,7 +178,7 @@ final class AppModel {
     }
 
     func signOut() async {
-        await store.signOut()
+        guard await store.signOut() else { return } // still signed in, so what was typed stays
         taskId = nil; noteId = nil; tasks = [:]; notes = [:]; newTask = nil; newNote = nil; memoryEdit = nil; memoryId = nil; trashing = nil; search = ""; place = .today
         undoManager?.removeAllActions(withTarget: self)
         quickAdd = TaskEdit(new: TaskDraft(dueDate: Day.string(Date())))

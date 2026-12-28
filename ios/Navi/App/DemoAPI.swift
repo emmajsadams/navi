@@ -8,6 +8,7 @@ actor DemoAPI: NaviAPI {
     private var made = 0
     private var noteReads = 0
     private var ended = false
+    private var refused = false
 
     init() {
         let today = Day.string(Date())
@@ -42,7 +43,7 @@ actor DemoAPI: NaviAPI {
     }
 
     func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data {
-        if CommandLine.arguments.contains("-session-ended") { defer { ended = true }; if ended { throw NaviError.unauthorized } }
+        if CommandLine.arguments.contains("-session-ended") { defer { ended = true }; if ended { refused = true; throw NaviError.unauthorized } }
         if tool == "get_note" {
             defer { noteReads += 1 }
             if noteReads > 0, CommandLine.arguments.contains("-lose-connection") { throw NaviError.unreachable }
@@ -81,6 +82,7 @@ actor DemoAPI: NaviAPI {
 
     /// Follows the same rules as convex/memories.ts.
     func app(_ name: String, _ arguments: [String: JSONValue]) async throws -> Data {
+        if refused { throw NaviError.unauthorized }
         if name == "memories" { return try JSONEncoder().encode(memories) }
         if CommandLine.arguments.contains("-offline") { throw NaviError.unreachable }
         let text: String? = if case .string(let s)? = arguments["text"] { Memory.oneLine(s) } else { nil }

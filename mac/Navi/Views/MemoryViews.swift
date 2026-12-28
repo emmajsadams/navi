@@ -85,14 +85,14 @@ struct MemoryDetail: View {
                 }.font(.callout).foregroundStyle(Color.inkQuiet)
                 HStack(spacing: 10) {
                     if isWaiting {
-                        Button("Keep") { change { try await store.keep(memory) } }.buttonStyle(MainButton())
+                        Button("Keep") { change { try await store.keep(memory) } }.mainButton(!store.needsSignIn)
                         Button("Edit") { model.startMemory(memory, isWaiting: true) }
                         Button("Discard") { change { try await store.forget(memory) } }
                     } else if isForgotten {
-                        Button("Restore") { change { try await store.restore(memory) } }.buttonStyle(MainButton())
+                        Button("Restore") { change { try await store.restore(memory) } }.mainButton(!store.needsSignIn)
                         Button("Delete for Good…") { confirmDelete = true }
                     } else {
-                        if memory.checkAgain { Button("Still True") { change { try await store.keep(memory) } }.buttonStyle(MainButton()) }
+                        if memory.checkAgain { Button("Still True") { change { try await store.keep(memory) } }.mainButton(!store.needsSignIn) }
                         Button("Edit") { model.startMemory(memory) }
                         Button("Forget") { change { try await store.forget(memory) } }
                     }

@@ -458,6 +458,41 @@ final class EditTests: XCTestCase {
         XCTAssertFalse(store.isSigningIn)
         XCTAssertTrue(store.isConnected)
     }
+    /// Settings can still ask while the main window signs in.
+    func testASignOutThatHasToWaitKeepsWhatWasTyped() async throws {
+        model.startTask()
+        model.newTask?.draft.title = "Half typed"
+        let signIn = Task { try await store.signIn { $0 } }
+        for _ in 0..<100 where !store.isSigningIn { await Task.yield() }
+        XCTAssertTrue(store.isSigningIn)
+        await model.signOut()
+        XCTAssertTrue(store.isConnected)
+        XCTAssertEqual(model.newTask?.draft.title, "Half typed")
+        XCTAssertNotNil(store.failure, "says why nothing happened")
+        try await signIn.value
+    }
+    private actor NoNoteAtFirst: NaviAPI {
+        private let demo = DemoAPI()
+        private var ended = true
+        func resume() { ended = false }
+        func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data {
+            if tool == "get_note", ended { throw NaviError.unauthorized }
+            return try await demo.call(tool, arguments)
+        }
+    }
+    func testANoteThatCouldNotOpenOpensAfterSigningInAgain() async throws {
+        let api = NoNoteAtFirst(), store = Store(api: api), model = AppModel(store: store)
+        await store.loadNotes()
+        model.select(note: "n2")
+        await model.note?.load(from: store)
+        XCTAssertNil(model.note?.note)
+        XCTAssertNotNil(model.note?.problem)
+        await api.resume()
+        await model.notesChanged()
+        XCTAssertEqual(model.note?.title, "Paint colors")
+        XCTAssertNil(model.note?.problem)
+        XCTAssertEqual(model.unsavedCount, 0)
+    }
     func testSigningOutForgetsEverythingAndSigningInStartsAgain() async throws {
         let model = AppModel(store: store)
         model.place = .notes

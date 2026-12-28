@@ -398,6 +398,10 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Send the invoice"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Sign in"].exists)
         shot("session-ended")
+        tab("Memory").tap()
+        XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Keep Works at the harbour bakery"].exists)
+        shot("session-ended-memory")
     }
 
     @MainActor func testSigningOut() {

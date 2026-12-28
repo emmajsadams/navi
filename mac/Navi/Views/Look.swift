@@ -31,6 +31,11 @@ struct MainButton: ButtonStyle {
     }
 }
 
+extension View {
+    /// Fills the button, unless another one on the screen matters more.
+    @ViewBuilder func mainButton(_ isMain: Bool = true) -> some View { if isMain { buttonStyle(MainButton()) } else { self } }
+}
+
 /// Marks the selected row in the column that the arrow keys move through.
 struct KeyboardHere: ViewModifier {
     let on: Bool

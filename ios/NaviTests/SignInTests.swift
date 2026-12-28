@@ -160,9 +160,22 @@ final class SignInTests: XCTestCase {
             }
             await store.loadNotes()
             XCTAssertEqual(store.notes.map(\.title), ["Paint"])
-            try await store.signIn { page in
-                URL(string: "navi://signed-in?code=c&state=\(URLComponents(url: page, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "state" }!.value!)")!
+            StubProtocol.slow = ["/api/app"]
+            defer { StubProtocol.slow = [] }
+            let signIn = Task {
+                try await store.signIn { page in
+                    URL(string: "navi://signed-in?code=c&state=\(URLComponents(url: page, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "state" }!.value!)")!
+                }
             }
+            while store.connection?.token == secret { await Task.yield() }
+            while store.notes.isEmpty, store.memoriesProblem == nil {
+                XCTAssertFalse(store.notesLoaded, "it isn't known yet that there are none")
+                XCTAssertEqual(store.notesTotal, 0, "or the list says it shows 0 of them")
+                await Task.yield()
+            }
+            XCTAssertEqual(store.notes.map(\.title), ["Paint"], "notes don't wait for a slow answer about memory")
+            XCTAssertTrue(store.notesLoaded)
+            try await signIn.value
             XCTAssertEqual(store.notes.map(\.title), ["Paint"])
             XCTAssertNil(store.notesProblem)
         }
