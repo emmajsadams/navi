@@ -5,6 +5,7 @@ GitHub Issues in emmajsadams/navi are the source of truth for scope, acceptance,
 ## Delivery
 - Write a failing behavioral test, observe the failure, implement, then run the full relevant suite.
 - Use pnpm and the checked-in lockfile. Run lint, typecheck, test, build and test:e2e before review.
+- GitHub's Mac jobs are off for now (#84). A change that affects the iPhone, Watch or Mac app needs `scripts/apple-tests.sh --post` to pass on its exact head before it merges, and `mac-ui` too if it changes the Mac app's interface. Ask Emma before running `mac-ui`: it takes over the mouse and keyboard.
 - UI work requires real Playwright desktop and mobile evidence, not just source inspection. Include browser console errors, traces/screenshots and the tested commit SHA.
 - Every PR must show what was run, with at least one screenshot and one video in its description. This includes PRs with no interface change. The only exception is Dependabot's automatic upgrades (docs/dependencies.md).
   - Interface changes: show the changed screens and record the changed flow in the running app, on each affected platform (desktop and mobile for web).
