@@ -125,7 +125,7 @@ function Week({ days, events, tasksOn, onAdd, onEdit, onPick, onTask }: GridProp
   const now = new Date(), minutes = now.getHours() * 60 + now.getMinutes();
   return <div className="week" ref={scroll} tabIndex={0} role="region" aria-label="Week">
     <div className="week-head"><span />{days.map((d) => <div key={d} className={d === today ? "today-cell" : ""}>
-      <button className="date" onClick={() => onPick(d)} aria-label={longDay(d)}>{weekday(d, "short")} <span>{Number(d.slice(8))}</span></button>
+      <button className="date" onClick={() => onPick(d)} aria-label={`${weekday(d, "short")} ${Number(d.slice(8))} ${new Date(`${d}T12:00`).toLocaleDateString(undefined, { month: "long" })}`}>{weekday(d, "short")} <span>{Number(d.slice(8))}</span></button>
       {events.filter((e) => e.allDay && onDay(e, d)).map((e) => <button key={e.id + e.start} className="chip all" onClick={() => onEdit(e)}>{e.title}</button>)}
       {tasksOn(d).slice(0, 3).map((t) => <button key={t.id} className="chip task-chip" onClick={() => onTask(t)}>{t.title}</button>)}
       {tasksOn(d).length > 3 && <span className="rest">{tasksOn(d).length - 3} more tasks</span>}
