@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
-    if (url.startsWith(ISSUER) && down === "accounts") throw new TypeError("fetch failed");
+    if (new URL(url).origin === ISSUER && down === "accounts") throw new TypeError("fetch failed");
     if (url === `${ISSUER}/.well-known/openid-configuration`) return Response.json(idp.discovery);
     if (url === `${ISSUER}/.well-known/jwks.json`) return Response.json(idp.jwks);
     if (url === `${ISSUER}/oauth/token`) {
