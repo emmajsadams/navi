@@ -4,6 +4,7 @@ import Foundation
 actor DemoAPI: NaviAPI {
     private var tasks: [NaviTask]
     private var notes: [Note]
+    private var memories: Memories
     private var made = 0
     private var noteReads = 0
 
@@ -22,6 +23,21 @@ actor DemoAPI: NaviAPI {
             Note(id: "n1", title: "Trip ideas", folder: "Travel", body: "# Coast weekend\n\nTake the **early** train.\n\n- Lighthouse walk\n- Tide pools\n  - Check tide times\n- [x] Ask about bikes\n- [ ] Book a room\n\n> Bring a warm coat.", version: 1),
             Note(id: "n2", title: "Paint colors", folder: "Home", body: "Sage for the kitchen, chalk white for the hall.", version: 1),
         ]
+        func fact(_ id: String, _ text: String, quote: String? = nil, from: String = "claude", daysAgo: Double, mayChange: Bool = false, checkAgain: Bool = false, replaces: Memory.Replaced? = nil, wasKept: Bool? = nil) -> Memory {
+            let at = Self.stamp(Date().addingTimeInterval(-daysAgo * 86_400))
+            return Memory(id: id, text: text, quote: quote, from: from, mayChange: mayChange, checkAgain: checkAgain, createdAt: at, confirmedAt: at, replaces: replaces, wasKept: wasKept)
+        }
+        memories = Memories(
+            waiting: [
+                fact("m1", "Works at the harbour bakery", quote: "I started at the harbour bakery on Monday", daysAgo: 1, mayChange: true, replaces: .init(id: "m4", text: "Works at a bookshop")),
+                fact("m2", "Is vegetarian but eats fish", quote: "vegetarian, though I do eat fish", from: "codex", daysAgo: 0),
+            ],
+            kept: [
+                fact("m3", "Plays the cello", from: "you", daysAgo: 40),
+                fact("m4", "Works at a bookshop", daysAgo: 220, mayChange: true, checkAgain: true),
+                fact("m5", "Prefers short answers without preamble", from: "codex", daysAgo: 12),
+            ],
+            forgotten: [fact("m6", "Is learning Portuguese", daysAgo: 90, wasKept: true)])
     }
 
     func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data {
@@ -57,6 +73,62 @@ actor DemoAPI: NaviAPI {
             return try encoder.encode(Saved(id: notes[i!].id, title: notes[i!].title, version: notes[i!].version))
         default: throw NaviError.rejected("Not in the demo")
         }
+    }
+
+    private static func stamp(_ date: Date) -> String { date.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: true)) }
+
+    /// Follows the same rules as convex/memories.ts.
+    func app(_ name: String, _ arguments: [String: JSONValue]) async throws -> Data {
+        if name == "memories" { return try JSONEncoder().encode(memories) }
+        if CommandLine.arguments.contains("-offline") { throw NaviError.unreachable }
+        let text: String? = if case .string(let s)? = arguments["text"] { Memory.oneLine(s) } else { nil }
+        if let t = text, t.isEmpty || t.utf16.count > 300 { throw NaviError.rejected("Memory must be 1 to 300 characters") }
+        if name == "addMemory" {
+            let now = Self.stamp(Date())
+            if let i = memories.waiting.firstIndex(where: { $0.text == text }) {
+                var kept = memories.waiting.remove(at: i)
+                kept.replaces = nil; kept.version += 1; kept.confirmedAt = now
+                memories.kept.append(kept)
+                return try JSONEncoder().encode(kept)
+            }
+            made += 1
+            let new = Memory(id: "new-memory\(made)", text: text ?? "", from: "you", mayChange: arguments["mayChange"] == .bool(true), createdAt: now, confirmedAt: now)
+            memories.kept.append(new)
+            return try JSONEncoder().encode(new)
+        }
+        let lists: [WritableKeyPath<Memories, [Memory]>] = [\.waiting, \.kept, \.forgotten]
+        guard let list = lists.first(where: { memories[keyPath: $0].contains { .string($0.id) == arguments["id"] } }),
+              let i = memories[keyPath: list].firstIndex(where: { .string($0.id) == arguments["id"] }) else { throw NaviError.rejected("Not found: no memory with that id") }
+        var memory = memories[keyPath: list][i]
+        if case .int(let version)? = arguments["expectedVersion"], version != memory.version { throw NaviError.conflict }
+        memory.version += 1
+        func move(to other: WritableKeyPath<Memories, [Memory]>) {
+            memories[keyPath: list].remove(at: i)
+            memories[keyPath: other].append(memory)
+        }
+        switch name {
+        case "keepMemory", "updateMemory":
+            if list == \.forgotten { throw NaviError.rejected("This memory was forgotten. Restore it first") }
+            memory.text = text ?? memory.text
+            if case .bool(let value)? = arguments["mayChange"] { memory.mayChange = value }
+            memory.confirmedAt = Self.stamp(Date()); memory.checkAgain = false
+            guard name == "keepMemory" || arguments["keep"] == .bool(true), list == \.waiting else { memories[keyPath: list][i] = memory; break }
+            if let old = memory.replaces, let at = memories.kept.firstIndex(where: { $0.id == old.id }) {
+                var gone = memories.kept.remove(at: at)
+                gone.wasKept = true; gone.version += 1
+                memories.forgotten.append(gone)
+            }
+            memory.replaces = nil
+            move(to: \.kept)
+        case "forgetMemory":
+            guard arguments["forgotten"] == .bool(list != \.forgotten) else { throw NaviError.rejected("This memory was already \(list == \.forgotten ? "forgotten" : "restored")") }
+            let wasKept = memory.wasKept
+            memory.wasKept = list == \.forgotten ? nil : list == \.kept
+            move(to: list != \.forgotten ? \.forgotten : wasKept == true ? \.kept : \.waiting)
+        case "deleteMemory": memories[keyPath: list].remove(at: i)
+        default: throw NaviError.rejected("Not in the demo")
+        }
+        return try JSONEncoder().encode(memory)
     }
 
     private func change(_ item: JSONValue) throws -> NaviTask {

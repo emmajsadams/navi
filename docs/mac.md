@@ -2,7 +2,7 @@
 
 A SwiftUI app in `mac/`, macOS 14 or later, with no third-party code. It calls the same MCP endpoint as every other client. The models, API client, store, reminders and sample data are the iPhone app's own files in `ios/Navi/Core` and `ios/Navi/App`, compiled into both, so a change there affects both apps.
 
-It has Today, Tasks and Notes, and quick add in the menu bar. There is no calendar yet.
+It has Today, Tasks, Notes and Memory, and quick add in the menu bar. There is no calendar yet.
 
 ## Install it
 
@@ -32,13 +32,17 @@ Tasks with a reminder become Mac notifications. While Navi is in the menu bar it
 
 Navi never saves over a newer version. If a task you are editing changed elsewhere, both sets of changes are kept and you save again. If you both changed the same part of it, Navi shows you the other version and you choose. If a note changed, you choose which version to keep. Unsaved text stays when you open something else or close the window, and quitting asks first.
 
+## Memory
+
+What every AI connected to Navi knows about you ([how it works](mcp.md#memory)). The number in the sidebar counts suggestions waiting for a yes or no. Open one to keep, edit or discard it. As on the iPhone, this screen uses `/api/app` and not MCP, needs a connection, and saves nothing on this Mac.
+
 ## Keyboard
 
 | | |
 |---|---|
-| New task, new note | ⌘N, ⇧⌘N |
+| New task, new note, new memory | ⌘N, ⇧⌘N, ⌥⌘N |
 | Save, close the window | ⌘S, ⌘W |
-| Today, Tasks, Notes | ⌘1, ⌘2, ⌘3 |
+| Today, Tasks, Notes, Memory | ⌘1, ⌘2, ⌘3, ⌘4 |
 | Find, sync | ⌘F, ⌘R |
 | Mark as done, move to tomorrow | ⌘K, ⌘T |
 | Undo marking as done | ⌘Z |

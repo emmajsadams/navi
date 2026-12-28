@@ -5,7 +5,9 @@ export type Task = { id: string; title: string; description: string; status: "to
 export type NoteSummary = { id: string; title: string; folder: string | null; tags: string[]; preview: string; updatedAt: string; version: number; pinned?: boolean; trashed?: boolean; links?: string[] };
 export type Note = Omit<NoteSummary, "preview" | "links"> & { body: string };
 export type Event = { id: string; title: string; description: string; location: string; allDay: boolean; start: string; end: string; timeZone: string; recurrence: Recurrence | null; version: number; series: { start: string; end: string } | null };
-export type Snapshot = { stamp: string; tasks: Task[]; done: Task[]; notes: NoteSummary[] };
+export type Memory = { id: string; text: string; quote: string | null; from: string; mayChange: boolean; checkAgain: boolean; createdAt: string; confirmedAt: string; version: number };
+export type Memories = { waiting: (Memory & { replaces: { id: string; text: string } | null })[]; kept: Memory[]; forgotten: (Memory & { wasKept: boolean })[] };
+export type Snapshot = { stamp: string; tasks: Task[]; done: Task[]; notes: NoteSummary[]; memories: Memories };
 
 const two = (n: number) => String(n).padStart(2, "0");
 export const localDay = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;

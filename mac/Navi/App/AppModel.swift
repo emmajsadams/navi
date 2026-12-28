@@ -6,7 +6,7 @@ import Observation
 final class AppModel {
     static let shared = AppModel(store: .shared)
 
-    enum Place: Hashable { case today, all, reminders, undated, project(String), noProject, notes }
+    enum Place: Hashable { case today, all, reminders, undated, project(String), noProject, notes, memory }
 
     let store: Store
     var place: Place? = .today
@@ -18,6 +18,11 @@ final class AppModel {
     private(set) var notes: [String: NoteEdit] = [:]
     var newTask: TaskEdit?
     var newNote: NoteEdit?
+    /// The memory open in a sheet, new or not.
+    var memoryEdit: MemoryEdit?
+    private(set) var memoryId: String?
+    /// A sheet is open, so nothing behind it should change.
+    var isAdding: Bool { newTask != nil || newNote != nil || memoryEdit != nil }
     private(set) var quickAdd = TaskEdit(new: TaskDraft(dueDate: Day.string(Date())))
     /// A task waiting for a yes before it goes to the trash.
     var trashing: NaviTask?
@@ -31,7 +36,7 @@ final class AppModel {
     var task: TaskEdit? { taskId.flatMap { tasks[$0] } }
     var note: NoteEdit? { noteId.flatMap { notes[$0] } }
     /// The open task as the list has it, for the menu commands.
-    var openTask: NaviTask? { place == .notes ? nil : taskId.flatMap { id in store.tasks.first { $0.id == id } } }
+    var openTask: NaviTask? { place == .notes || place == .memory ? nil : taskId.flatMap { id in store.tasks.first { $0.id == id } } }
 
     func select(task id: String?) {
         tasks = tasks.filter { $0.value.isChanged || $0.key == id }
@@ -95,20 +100,20 @@ final class AppModel {
     // MARK: Adding
 
     func startTask() {
-        guard store.isConnected, newTask == nil, newNote == nil else { return }
+        guard store.isConnected, !isAdding else { return }
         var draft = TaskDraft()
         if case .project(let name)? = place { draft.project = name }
         if place == .today { draft.dueDate = Day.string(Date()) }
         newTask = TaskEdit(new: draft)
     }
     func startNote() {
-        guard store.isConnected, newTask == nil, newNote == nil else { return }
+        guard store.isConnected, !isAdding else { return }
         newNote = NoteEdit()
     }
     func saveNewTask() async {
         guard let edit = newTask, let id = await edit.save(to: store), newTask === edit else { return }
         newTask = nil
-        if place == .notes { place = .all }
+        if place == .notes || place == .memory { place = .all }
         select(task: id)
     }
     func saveNewNote() async {
@@ -134,22 +139,45 @@ final class AppModel {
         edit.draft = draft
         return edit
     }
+    // MARK: Memory
+
+    /// Forgotten ones are listed too, so they can be restored.
+    var memory: Memory? { memoryId.flatMap { id in store.memories.flatMap { ($0.waiting + $0.kept + $0.forgotten).first { $0.id == id } } } }
+    func select(memory id: String?) { memoryId = id }
+    func startMemory(_ memory: Memory? = nil, isWaiting: Bool = false) {
+        guard store.isConnected, !isAdding else { return }
+        memoryEdit = MemoryEdit(memory, isWaiting: isWaiting)
+    }
+    /// Shows what was saved. `replacing` answers that the other version may go.
+    func saveMemory(replacing: Bool = false) async {
+        guard let edit = memoryEdit else { return }
+        let before = Set(store.memories?.kept.map(\.id) ?? [])
+        guard replacing ? await edit.replaceTheirs(in: store) : await edit.save(to: store), memoryEdit === edit else { return }
+        memoryEdit = nil
+        search = ""
+        place = .memory
+        memoryId = edit.memory?.id ?? store.memories?.kept.first { !before.contains($0.id) }?.id
+    }
+
     /// Saves whatever is being edited in the window.
     func save() async {
-        if newTask != nil { await saveNewTask() }
+        if memoryEdit != nil { await saveMemory() }
+        else if newTask != nil { await saveNewTask() }
         else if newNote != nil { await saveNewNote() }
         else if place == .notes { _ = await note?.save(to: store) }
+        else if place == .memory { return }
         else { _ = await task?.save(to: store) }
     }
     var canSave: Bool {
+        if let memoryEdit { return memoryEdit.canSave }
         if let newTask { return newTask.canSave }
         if let newNote { return newNote.canSave }
-        return place == .notes ? note?.canSave == true : task?.canSave == true
+        return place == .notes ? note?.canSave == true : place != .memory && task?.canSave == true
     }
 
     func disconnect() {
         store.disconnect()
-        taskId = nil; noteId = nil; tasks = [:]; notes = [:]; newTask = nil; newNote = nil; trashing = nil; search = ""; place = .today
+        taskId = nil; noteId = nil; tasks = [:]; notes = [:]; newTask = nil; newNote = nil; memoryEdit = nil; memoryId = nil; trashing = nil; search = ""; place = .today
         undoManager?.removeAllActions(withTarget: self)
         quickAdd = TaskEdit(new: TaskDraft(dueDate: Day.string(Date())))
     }
@@ -158,21 +186,21 @@ final class AppModel {
 
     var unsavedCount: Int {
         tasks.values.filter(\.isChanged).count + notes.values.filter(\.isChanged).count
-            + (newTask?.isChanged == true ? 1 : 0) + (newNote?.isChanged == true ? 1 : 0) + (quickAdd.draft.trimmedTitle.isEmpty ? 0 : 1)
+            + (newTask?.isChanged == true ? 1 : 0) + (newNote?.isChanged == true ? 1 : 0) + (memoryEdit?.isChanged == true ? 1 : 0) + (quickAdd.draft.trimmedTitle.isEmpty ? 0 : 1)
     }
     /// Opens something with unsaved text. Text in the menu bar's box is reached from the menu bar.
     func showUnsaved() {
-        if newTask != nil || newNote != nil { windowRequests += 1; return }
+        if isAdding { windowRequests += 1; return }
         search = ""
         if let id = tasks.first(where: { $0.value.isChanged })?.key {
-            if place == .notes || place == nil { place = .all }
+            if place == .notes || place == .memory || place == nil { place = .all }
             select(task: id); windowRequests += 1
         } else if let id = notes.first(where: { $0.value.isChanged })?.key { place = .notes; select(note: id); windowRequests += 1 }
     }
 
     /// Opens the task whose notification was clicked. Waits for a sync if the task isn't here yet.
     func showOpened() {
-        guard let id = store.openedTask, newTask == nil, newNote == nil, store.tasks.contains(where: { $0.id == id }) else { return }
+        guard let id = store.openedTask, !isAdding, store.tasks.contains(where: { $0.id == id }) else { return }
         store.openedTask = nil
         search = ""; place = .all
         select(task: id)

@@ -76,6 +76,32 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.buttons["note-n1"].exists)
     }
 
+    @MainActor func testMemory() {
+        start()
+        app.typeKey("4", modifierFlags: .command)
+        let suggestion = app.buttons["memory-m2"]
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["place-Memory"].label, "Memory, 2")
+        suggestion.click()
+        let keep = app.windows.firstMatch.buttons["Keep"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        shot("memory-waiting")
+        keep.click()
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["place-Memory"].label, "Memory, 1")
+
+        app.windows.firstMatch.buttons["Edit"].firstMatch.click()
+        let sheet = app.sheets.firstMatch, fact = sheet.descendants(matching: .any)["fact"].firstMatch
+        XCTAssertTrue(fact.waitForExistence(timeout: 5))
+        fact.click(); fact.typeKey(.end, modifierFlags: .command); fact.typeText(" on Fridays")
+        shot("memory-edit")
+        app.typeKey("s", modifierFlags: .command)
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        app.windows.firstMatch.buttons["Forget"].firstMatch.click()
+        XCTAssertTrue(app.windows.firstMatch.buttons["Restore"].firstMatch.waitForExistence(timeout: 5))
+        shot("memory-forgotten")
+    }
+
     @MainActor func testAFailedSaveSaysSoAndKeepsTheText() {
         start("-offline", "YES")
         app.typeKey("n", modifierFlags: .command)

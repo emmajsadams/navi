@@ -64,7 +64,7 @@ private struct MenuBarLabel: View {
             }
             .onChange(of: model.windowRequests) { openWindow(id: "main") }
             .onChange(of: model.store.tasks) { model.tasksChanged(); model.showOpened() }
-            .onChange(of: model.newTask == nil && model.newNote == nil) { model.showOpened() }
+            .onChange(of: model.isAdding) { model.showOpened() }
             .onChange(of: model.store.notes) { Task { await model.notesChanged() } }
     }
 }
@@ -74,10 +74,11 @@ struct NaviCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
-        let connected = model.store.isConnected, adding = model.newTask != nil || model.newNote != nil
+        let connected = model.store.isConnected, adding = model.isAdding
         CommandGroup(replacing: .newItem) {
             Button("New Task") { show(); model.startTask() }.keyboardShortcut("n").disabled(!connected || adding)
             Button("New Note") { show(); model.startNote() }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!connected || adding)
+            Button("New Memory") { show(); model.startMemory() }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(!connected || adding)
         }
         CommandGroup(before: .saveItem) { // keeps Close
             Button("Save") { Task { await model.save() } }.keyboardShortcut("s").disabled(!model.canSave)
@@ -90,6 +91,7 @@ struct NaviCommands: Commands {
             Button("Today") { go(.today) }.keyboardShortcut("1").disabled(!connected || adding)
             Button("Tasks") { go(.all) }.keyboardShortcut("2").disabled(!connected || adding)
             Button("Notes") { go(.notes) }.keyboardShortcut("3").disabled(!connected || adding)
+            Button("Memory") { go(.memory) }.keyboardShortcut("4").disabled(!connected || adding)
             Divider()
             Button("Sync Now") { Task { await model.store.refresh(); await model.store.loadNotes(matching: model.place == .notes ? model.search : "") } }.keyboardShortcut("r").disabled(!connected)
             Divider()

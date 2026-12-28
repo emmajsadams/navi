@@ -15,7 +15,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
     }
 
     private func push() {
-        let session = WCSession.default, snapshot = Store.shared.watchSnapshot
+        let session = WCSession.default, snapshot = Store.shared.watchSnapshot.withoutMemories
         guard session.activationState == .activated, session.isWatchAppInstalled, let message = try? WatchMessage.encode(snapshot) else { return }
         // Waits for the watch if it is away, and replaces anything older that is still waiting.
         try? session.updateApplicationContext(message)

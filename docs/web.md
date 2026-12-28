@@ -1,6 +1,6 @@
 # Web app
 
-Today, tasks, notes and a calendar, on the same data your AI clients use. It runs on the Mac that holds the database.
+Today, tasks, notes, memory and a calendar, on the same data your AI clients use. It runs on the Mac that holds the database.
 
     pnpm navi:install            # build it and keep it running on http://127.0.0.1:3120
     pnpm navi:share              # your tailnet: https://<this-mac>.<tailnet>.ts.net:8447
@@ -24,6 +24,14 @@ The add box reads dates, times, repeats, priority and project from what you type
 - **Pictures and files:** paste, drop or use the paperclip, up to 20 MB each. Pictures show in the note and other files download. HEIC pictures only show in Safari. Removing one from a note does not delete it from the database.
 - **Diary** opens today's page in the `Diary` folder, and makes it the first time.
 - **Trash** keeps deleted notes until you restore them.
+
+## Memory
+
+What every AI connected to Navi knows about you. [More about how it works](mcp.md#memory).
+
+- **Waiting for you:** facts an AI suggested, with your words and where they came from. Keep, edit or discard each one. Nothing here is used yet. The number beside Memory counts them.
+- **Kept:** every AI reads these. Add your own, edit or forget them. A fact that can change asks "Still true?" after six months.
+- **Forgotten:** no longer used. Restore one, or delete it for good.
 
 ## Apple Calendar
 

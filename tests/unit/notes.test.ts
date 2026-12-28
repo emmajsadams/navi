@@ -97,7 +97,7 @@ test("data saved when the app was called Luma moves to its owner's new id, and n
 });
 test("every table with an owner is moved to the new id, in as many steps as it takes", async () => {
   const from = "https://mcp.luma.invalid|me", owned = Object.entries(schema.tables).filter(([, t]) => "owner" in (t.validator as unknown as { fields: object }).fields).map(([name]) => name);
-  expect(owned).toHaveLength(8);
+  expect(owned).toHaveLength(9);
   await db.run(async (ctx) => {
     const base = { owner: from, title: "T", updatedAt: 1, version: 1 }, storageId = await ctx.storage.store(new Blob(["x"]));
     const noteId = await ctx.db.insert("notes", { ...base, body: "", tags: [], searchText: "" });
@@ -108,6 +108,7 @@ test("every table with an owner is moved to the new id, in as many steps as it t
     }
     await ctx.db.insert("noteCards", { ...base, noteId, tags: [], preview: "" });
     await ctx.db.insert("files", { owner: from, storageId, name: "f", type: "t", size: 1, hash: "h" });
+    await ctx.db.insert("memories", { owner: from, text: "t", from: "you", mayChange: false, kept: true, confirmedAt: 1, updatedAt: 1, version: 1 });
     await ctx.db.insert("calendarFeeds", { hash: "h", owner: from, name: "n", includeTasks: true });
     await ctx.db.insert("handoffs", { owner: from, goal: "g", summary: "s", decisions: [], nextSteps: [], openQuestions: [], taskIds: [], noteIds: [], from: "x", status: "open" });
   });

@@ -61,6 +61,8 @@ test("a read-only token cannot change anything, even by calling the database dir
   const [feed] = await owner.query(api.feeds.list, {});
   const [event] = await owner.mutation(api.events.create, { timeZone: "UTC", events: [{ title: "e", start: "2026-01-01" }] });
   const handoff = await owner.mutation(api.workspace.saveHandoff, { goal: "g", summary: "s", nextSteps: [], actor: "test" });
+  const [kept, other, gone] = await Promise.all(["one", "two", "three"].map((text) => owner.mutation(api.memories.add, { text })));
+  await owner.mutation(api.memories.setForgotten, { id: gone.id, forgotten: true });
   const storageId = await db.run((ctx) => ctx.storage.store(new Blob(["x"])));
   const id = task.id as Id<"tasks">, calls: Record<string, object> = {
     "tasks:create": { tasks: [{ title: "x" }] }, "tasks:update": { updates: [{ id, title: "x" }] }, "tasks:add": { title: "x" }, "tasks:toggle": { id }, "tasks:remove": { id },
@@ -68,6 +70,8 @@ test("a read-only token cannot change anything, even by calling the database dir
     "events:create": { timeZone: "UTC", events: [{ title: "x", start: "2026-01-01" }] }, "events:update": { updates: [{ id: event.id, title: "x" }] },
     "feeds:create": { hash: "1".repeat(64), name: "x", includeTasks: true }, "feeds:revoke": { id: feed.id },
     "files:uploadUrl": {}, "files:add": { storageId, name: "x", type: "text/plain", hash: await sha256("x") },
+    "memories:suggest": { text: "x", actor: "test" }, "memories:add": { text: "y" }, "memories:keep": { id: kept.id }, "memories:update": { id: kept.id, text: "z" },
+    "memories:setForgotten": { id: kept.id, forgotten: true }, "memories:forgetKept": { id: other.id, actor: "test" }, "memories:remove": { id: gone.id },
     "workspace:setTrashed": { type: "note", id: note, trashed: true }, "workspace:saveHandoff": { goal: "x", summary: "x", nextSteps: [], actor: "test" }, "workspace:closeHandoff": { id: handoff.id, outcome: "x" },
   };
   // Every change the database offers to clients, so a new one cannot be left out.
@@ -75,7 +79,7 @@ test("a read-only token cannot change anything, even by calling the database dir
   for (const [path, load] of Object.entries(modules)) for (const [name, fn] of Object.entries((await load()) as Record<string, { isMutation?: boolean; isPublic?: boolean }>))
     if (fn?.isMutation && fn.isPublic) offered.push(`${path.match(/([^/]+)\.ts$/)![1]}:${name}`);
   expect(offered.sort()).toEqual(Object.keys(calls).sort());
-  const everything = () => db.run(async (ctx) => JSON.stringify(await Promise.all((["tasks", "notes", "noteCards", "events", "calendarFeeds", "files", "handoffs", "activity"] as const).map((t) => ctx.db.query(t).collect()))));
+  const everything = () => db.run(async (ctx) => JSON.stringify(await Promise.all((["tasks", "notes", "noteCards", "events", "calendarFeeds", "files", "memories", "handoffs", "activity"] as const).map((t) => ctx.db.query(t).collect()))));
   const before = await everything();
   for (const [name, args] of Object.entries(calls)) await expect(reader.mutation(makeFunctionReference<"mutation">(name), args), name).rejects.toThrow(/can only read/);
   expect(await everything()).toBe(before);

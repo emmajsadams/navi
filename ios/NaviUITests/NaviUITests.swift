@@ -338,6 +338,52 @@ final class NaviUITests: XCTestCase {
         return bar.waitForExistence(timeout: 5) ? bar : app.buttons[name].firstMatch
     }
 
+    @MainActor func testMemory() {
+        start("-demo", "-look", "light")
+        tab("Memory").tap()
+        XCTAssertTrue(app.staticTexts["Is vegetarian but eats fish"].waitForExistence(timeout: 20))
+        shot("memory-1-waiting")
+        app.buttons["Edit Is vegetarian but eats fish"].tap()
+        let fact = app.descendants(matching: .any)["fact"].firstMatch
+        XCTAssertTrue(fact.waitForExistence(timeout: 5))
+        fact.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.3)).tap(); fact.typeText(" too") // after the last word
+        shot("memory-2-edit")
+        app.navigationBars.buttons["Keep"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Keep Is vegetarian but eats fish"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Is vegetarian but eats fish too"].waitForExistence(timeout: 5))
+        app.buttons["Discard Works at the harbour bakery"].tap()
+        XCTAssertTrue(app.buttons["Discard Works at the harbour bakery"].waitForNonExistence(timeout: 5))
+        app.buttons["Still true: Works at a bookshop"].tap()
+        XCTAssertTrue(app.buttons["Still true: Works at a bookshop"].waitForNonExistence(timeout: 5))
+        shot("memory-3-kept")
+        app.swipeUp()
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Forgotten (")).firstMatch.tap()
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["Restore Works at the harbour bakery"].waitForExistence(timeout: 5))
+        shot("memory-4-forgotten")
+        app.buttons["Restore Works at the harbour bakery"].tap()
+        app.swipeDown()
+        XCTAssertTrue(app.buttons["Keep Works at the harbour bakery"].waitForExistence(timeout: 5), "a restored suggestion waits again")
+    }
+    @MainActor func testMemoryInDarkModeAndOffline() {
+        start("-demo", "-offline", "-look", "dark")
+        tab("Memory").tap()
+        XCTAssertTrue(app.buttons["Keep Works at the harbour bakery"].waitForExistence(timeout: 20))
+        shot("memory-5-dark")
+        app.buttons["Keep Works at the harbour bakery"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "a failure is shown")
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.buttons["Keep Works at the harbour bakery"].exists)
+        app.buttons["Add memory"].tap()
+        let fact = app.descendants(matching: .any)["fact"].firstMatch
+        XCTAssertTrue(fact.waitForExistence(timeout: 5))
+        fact.typeText("Lives in Leeds")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        app.alerts.buttons["OK"].tap()
+        XCTAssertEqual(fact.value as? String, "Lives in Leeds")
+    }
+
     @MainActor func testUnpairedPhoneExplainsHowToConnect() {
         start()
         XCTAssertTrue(app.staticTexts["Connect to your Navi"].waitForExistence(timeout: 20))

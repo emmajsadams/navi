@@ -61,6 +61,24 @@ final class WatchUITests: XCTestCase {
         XCTAssertTrue(row("Buy stamps").waitForExistence(timeout: 20))
     }
 
+    @MainActor func testKeepAndDiscardMemories() {
+        start("-demo")
+        let link = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "memories to check")).firstMatch
+        XCTAssertTrue(row("Send the invoice").waitForExistence(timeout: 30))
+        for _ in 0..<4 where !(link.exists && link.isHittable) { app.swipeUp() }
+        shot("memory-1-link")
+        link.tap()
+        let keep = app.buttons["Keep Works at the harbour bakery"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 10))
+        shot("memory-2-waiting")
+        if !keep.isHittable { app.swipeUp() }
+        keep.tap()
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 5))
+        app.buttons["Discard Is vegetarian but eats fish"].tap()
+        XCTAssertTrue(row("Nothing waiting for you").waitForExistence(timeout: 5))
+        shot("memory-3-done")
+    }
+
     @MainActor func testAFailedChangeSaysSoAndKeepsTheTask() {
         start("-demo", "-offline")
         XCTAssertTrue(row("Send the invoice").waitForExistence(timeout: 30))
