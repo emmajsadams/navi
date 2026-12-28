@@ -195,6 +195,19 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.windows.buttons["Sign In"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["task-2"].exists)
         shot("session-ended")
+        // Sign In is the one filled button, whatever is open beside it.
+        app.typeKey("4", modifierFlags: .command)
+        app.buttons["memory-m2"].click()
+        XCTAssertTrue(app.windows.firstMatch.buttons["Keep"].firstMatch.waitForExistence(timeout: 5))
+        shot("session-ended-memory")
+        app.typeKey("1", modifierFlags: .command)
+        app.buttons["task-2"].click()
+        let open = title(in: app.windows.firstMatch)
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        open.click(); open.typeText("x")
+        XCTAssertTrue(app.buttons["Undo Changes"].waitForExistence(timeout: 5))
+        shot("session-ended-editing")
+        app.buttons["Undo Changes"].click()
         // A sheet covers that button, so it has its own.
         app.typeKey("n", modifierFlags: .command)
         let sheet = app.sheets.firstMatch

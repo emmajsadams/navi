@@ -222,10 +222,15 @@ private actor LostReply: NaviAPI {
 
 final class StubProtocol: URLProtocol {
     nonisolated(unsafe) static var reply: ((URLRequest, [String: Any]) -> (Int, String))!
+    /// Paths answered a second late, as a slow network would.
+    nonisolated(unsafe) static var slow: Set<String> = []
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
     override func startLoading() {
+        if Self.slow.contains(request.url!.path()) { perform(#selector(answer), with: nil, afterDelay: 1) } else { answer() }
+    }
+    @objc private func answer() {
         var data = Data()
         if let stream = request.httpBodyStream {
             stream.open()

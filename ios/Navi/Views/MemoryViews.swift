@@ -17,7 +17,7 @@ struct MemoryView: View {
                     if store.needsSignIn { SignInButton().panelRow() }
                 }
                 if !lists.waiting.isEmpty {
-                    Section { ForEach(lists.waiting) { waiting($0, isFirst: $0.id == lists.waiting.first?.id) } } header: { Text("Waiting for you (\(lists.waiting.count))").quiet } footer: { Text("No AI sees these until you keep them.").quiet }
+                    Section { ForEach(lists.waiting) { waiting($0, isMain: $0.id == lists.waiting.first?.id && !store.needsSignIn) } } header: { Text("Waiting for you (\(lists.waiting.count))").quiet } footer: { Text("No AI sees these until you keep them.").quiet }
                 }
                 if store.memories != nil {
                     Section {
@@ -43,21 +43,21 @@ struct MemoryView: View {
         } message: { Text("“\($0.text)” can't be restored after this. Backups made earlier keep it until they are replaced.") }
     }
 
-    private func waiting(_ memory: Memory, isFirst: Bool) -> some View {
+    private func waiting(_ memory: Memory, isMain: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(memory.text)
             if let old = memory.replaces { Text("Replaces “\(old.text)”").font(.subheadline).quiet }
             if let quote = memory.quote { Text("You said: “\(quote)”").font(.subheadline).quiet }
             Text(memory.source).font(.caption).quiet
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { buttons(memory, isFirst: isFirst) }
-                VStack(alignment: .leading, spacing: 10) { buttons(memory, isFirst: isFirst) }
+                HStack(spacing: 10) { buttons(memory, isMain: isMain) }
+                VStack(alignment: .leading, spacing: 10) { buttons(memory, isMain: isMain) }
             }.padding(.top, 4)
         }.padding(.vertical, 4).disabled(working == memory.id).panelRow()
     }
-    @ViewBuilder private func buttons(_ memory: Memory, isFirst: Bool) -> some View {
-        let keep = Button { change(memory) { try await store.keep(memory) } } label: { Text("Keep").foregroundStyle(isFirst ? Color(.background) : Color(.accent)) }.accessibilityLabel("Keep \(memory.text)")
-        if isFirst { keep.buttonStyle(.borderedProminent) } else { keep.buttonStyle(.bordered) } // one main button per screen
+    @ViewBuilder private func buttons(_ memory: Memory, isMain: Bool) -> some View {
+        let keep = Button { change(memory) { try await store.keep(memory) } } label: { Text("Keep").foregroundStyle(isMain ? Color(.background) : Color(.accent)) }.accessibilityLabel("Keep \(memory.text)")
+        if isMain { keep.buttonStyle(.borderedProminent) } else { keep.buttonStyle(.bordered) } // one main button per screen, and Sign in comes first
         Button("Edit") { editor = MemoryEdit(memory, isWaiting: true) }.buttonStyle(.bordered).accessibilityLabel("Edit \(memory.text)")
         Button("Discard") { change(memory) { try await store.forget(memory) } }.buttonStyle(.bordered).accessibilityLabel("Discard \(memory.text)")
     }

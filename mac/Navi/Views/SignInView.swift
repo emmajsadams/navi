@@ -27,15 +27,12 @@ struct SignInButton: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Group {
-                if isMain { button.buttonStyle(MainButton()) } else { button }
-            }.disabled(store.isSigningIn)
+            Button(store.isSigningIn ? "Signing In…" : "Sign In", action: signIn).mainButton(isMain).disabled(store.isSigningIn)
             if let problem {
                 Label { Text(problem).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.circle").foregroundStyle(Color.overdue) }.font(.callout)
             }
         }
     }
-    private var button: some View { Button(store.isSigningIn ? "Signing In…" : "Sign In", action: signIn) }
     private func signIn() {
         problem = nil
         Task {

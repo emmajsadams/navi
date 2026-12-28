@@ -9,6 +9,8 @@ final class Store {
     private(set) var tasks: [NaviTask] = []
     private(set) var notes: [NoteSummary] = []
     private(set) var notesTotal = 0
+    /// False until this session has loaded them, so an empty list isn't taken for having none.
+    private(set) var notesLoaded = false
     private(set) var lastSync: Date?
     private(set) var connection: Connection?
     private(set) var reminderCount = 0
@@ -69,11 +71,12 @@ final class Store {
         try Keychain.save(new)
         Notifications.shared.clear()
         writes += 1; session += 1
-        connection = new; api = candidate; tasks = found; notes = []; undo = nil; syncProblem = nil; notesProblem = nil; memories = nil; memoriesProblem = nil; needsSignIn = false
+        connection = new; api = candidate; tasks = found; notes = []; notesLoaded = false; undo = nil; syncProblem = nil; notesProblem = nil; memories = nil; memoriesProblem = nil; needsSignIn = false
         await saved(at: Date())
         askAboutReminders()
-        await loadMemories()
+        async let memories: Void = loadMemories()
         await loadNotes() // the list may be on screen, if the session had ended
+        await memories
     }
     /// Doesn't wait: on a Mac the question can stay unanswered for good. The system asks only once.
     func askAboutReminders() { if isConnected { Task { await Notifications.shared.requestAccess(); await syncReminders() } } }
@@ -95,13 +98,17 @@ final class Store {
         }
     }
     /// Ends the session, then forgets everything here. Works without a connection too, and then says what is left.
-    func signOut() async {
-        guard !isSigningIn, !isSigningOut else { return } // the new session would be forgotten here but still work
+    /// False if nothing was forgotten, because a sign-in or another sign-out was under way.
+    @discardableResult
+    func signOut() async -> Bool {
+        guard !isSigningOut else { return false }
+        guard !isSigningIn else { failure = "A sign-in is still open. Finish or cancel it, then sign out."; return false } // the new session would be forgotten here but still work
         isSigningOut = true
         defer { isSigningOut = false }
         let ended = if let connection { await SignIn.end(connection, configuration: network()) } else { true }
         disconnect()
         if !ended { failure = [failure, SignIn.leftOpen].compactMap { $0 }.joined(separator: "\n\n") }
+        return true
     }
     func disconnect() {
         // Sample data must not remove the real connection of a Navi on the same device.
@@ -111,7 +118,7 @@ final class Store {
         }
         noteSearch = ""
         writes += 1; session += 1
-        connection = nil; api = nil; tasks = []; notes = []; notesTotal = 0; lastSync = nil; syncProblem = nil; notesProblem = nil; memories = nil; memoriesProblem = nil; undo = nil; openedTask = nil; reminderCount = 0; needsSignIn = false
+        connection = nil; api = nil; tasks = []; notes = []; notesTotal = 0; notesLoaded = false; lastSync = nil; syncProblem = nil; notesProblem = nil; memories = nil; memoriesProblem = nil; undo = nil; openedTask = nil; reminderCount = 0; needsSignIn = false
         onChange?()
     }
     /// Schedules from the tasks already on the phone, for when Navi can't be reached.
@@ -172,7 +179,7 @@ final class Store {
         do {
             let page = try await api.call("find_notes", arguments, as: NotePage.self)
             guard !Task.isCancelled, started == session, text == noteSearch else { return }
-            notes = page.notes; notesTotal = page.total; notesProblem = nil
+            notes = page.notes; notesTotal = page.total; notesProblem = nil; notesLoaded = true
         } catch is CancellationError {} catch { if started == session, text == noteSearch { notesProblem = error.localizedDescription } }
     }
     func note(_ id: String) async throws -> Note { try await send("get_note", ["id": .string(id)], as: Note.self) }

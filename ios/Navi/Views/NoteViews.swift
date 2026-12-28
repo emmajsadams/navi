@@ -29,7 +29,7 @@ struct NotesView: View {
                 if store.notesTotal > store.notes.count { Text("Showing \(store.notes.count) of \(store.notesTotal). Search to find the rest.").font(.footnote).foregroundStyle(Color(.secondaryText)).panelRow() }
             }
             .overlay {
-                if store.notes.isEmpty, store.notesProblem == nil {
+                if store.notesLoaded, store.notes.isEmpty, store.notesProblem == nil {
                     if search.isEmpty { ContentUnavailableView("No notes yet", systemImage: "note.text", description: Text("Add one here, or ask any AI connected to Navi.").quiet) } else { NothingFound(text: search) }
                 }
             }

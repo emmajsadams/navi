@@ -10,14 +10,14 @@ struct NoteList: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    PanelBox {
+                    if store.notesLoaded || store.notesProblem != nil { PanelBox {
                         if let problem = store.notesProblem { Notice(text: problem, icon: "wifi.exclamationmark") }
                         else if store.notes.isEmpty { Text(model.search.isEmpty ? "No notes yet" : "No note matches “\(model.search)”.").foregroundStyle(Color.inkQuiet).padding(14) }
                         ForEach(Array(store.notes.enumerated()), id: \.element.id) { n, note in
                             if n > 0 || store.notesProblem != nil { Hairline().padding(.leading, 14) }
                             row(note).id(note.id)
                         }
-                    }
+                    } }
                     if store.notesTotal > store.notes.count { Text("Showing \(store.notes.count) of \(store.notesTotal). Search to find the rest.").font(.caption).foregroundStyle(Color.inkQuiet).padding(.leading, 4) }
                 }.padding(16)
             }
@@ -74,7 +74,7 @@ struct NoteDetail: View {
                             Spacer()
                             Button("Cancel") { if edit.isChanged { confirmDiscard = true } else { edit.revert() } }.disabled(edit.saving)
                             if edit.saving { ProgressView().controlSize(.small) }
-                            Button("Save") { Task { _ = await edit.save(to: store) } }.buttonStyle(MainButton()).disabled(!edit.canSave)
+                            Button("Save") { Task { _ = await edit.save(to: store) } }.mainButton(!store.needsSignIn).disabled(!edit.canSave)
                         }.padding(12).background(Color.panel)
                     }
                 } else {
@@ -83,7 +83,7 @@ struct NoteDetail: View {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(note.title).font(.title.bold()).textSelection(.enabled)
                                 Spacer()
-                                Button("Edit") { edit.isEditing = true }.buttonStyle(MainButton())
+                                Button("Edit") { edit.isEditing = true }.mainButton(!store.needsSignIn)
                             }
                             MarkdownView(text: note.body)
                         }.padding(24).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
