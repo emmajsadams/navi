@@ -32,7 +32,7 @@ struct SettingsView: View {
                         LabeledContent("Server") { Text(store.isDemo ? "Sample data" : store.connection?.url.host() ?? "").quiet }
                         LabeledContent("Last synced") { Text(store.lastSync?.formatted(.relative(presentation: .named)) ?? "Never").quiet }
                         Button("Sync now") { Task { await store.refresh() } }
-                        Button(signingOut ? "Signing out…" : "Sign out of this phone") { confirmSignOut = true }.disabled(signingOut) // asks first; red is kept for overdue and problems
+                        Button(signingOut ? "Signing out…" : "Sign out of this phone") { confirmSignOut = true }.disabled(signingOut || store.isSigningIn) // asks first; red is kept for overdue and problems
                     } header: { Text("Connection").quiet }
                 }.panelRow()
             }

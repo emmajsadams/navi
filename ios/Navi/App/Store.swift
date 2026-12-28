@@ -70,10 +70,13 @@ final class Store {
         Notifications.shared.clear()
         writes += 1; session += 1
         connection = new; api = candidate; tasks = found; notes = []; undo = nil; syncProblem = nil; notesProblem = nil; memories = nil; memoriesProblem = nil; needsSignIn = false
-        await Notifications.shared.requestAccess()
         await saved(at: Date())
+        askAboutReminders()
         await loadMemories()
+        await loadNotes() // the list may be on screen, if the session had ended
     }
+    /// Doesn't wait: on a Mac the question can stay unanswered for good. The system asks only once.
+    func askAboutReminders() { if isConnected { Task { await Notifications.shared.requestAccess(); await syncReminders() } } }
     /// Signs in with the account. `browser` shows a page and answers with the address it ends on.
     func signIn(through browser: (URL) async throws -> URL) async throws {
         guard !isSigningIn, !isSigningOut else { throw CancellationError() }
@@ -93,6 +96,7 @@ final class Store {
     }
     /// Ends the session, then forgets everything here. Works without a connection too, and then says what is left.
     func signOut() async {
+        guard !isSigningIn, !isSigningOut else { return } // the new session would be forgotten here but still work
         isSigningOut = true
         defer { isSigningOut = false }
         let ended = if let connection { await SignIn.end(connection, configuration: network()) } else { true }

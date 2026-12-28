@@ -147,6 +147,27 @@ final class SignInTests: XCTestCase {
         }
     }
 
+    /// The list stays on screen when a session ends, so nothing else would load it again.
+    @MainActor func testSigningInAgainBringsTheNotesBack() async throws {
+        try await withSavedSession { store in
+            defer { store.disconnect() }
+            _ = answering { request, body in
+                guard request.url!.path() == "/api/mcp" else { return (200, #"{"token":"navi_\#(String(repeating: "b", count: 43))"}"#) }
+                let tool = (body["params"] as? [String: Any])?["name"] as? String
+                let answer = tool == "find_notes" ? #"{"notes":[{"id":"n","title":"Paint","folder":"","preview":"","updatedAt":"2026-03-10T09:00:00.000Z","version":1}],"total":1}"# : #"{"tasks":[],"truncated":false}"#
+                let text = String(decoding: try! JSONEncoder().encode(answer), as: UTF8.self)
+                return (200, #"{"jsonrpc":"2.0","id":1,"result":{"isError":false,"content":[{"type":"text","text":\#(text)}]}}"#)
+            }
+            await store.loadNotes()
+            XCTAssertEqual(store.notes.map(\.title), ["Paint"])
+            try await store.signIn { page in
+                URL(string: "navi://signed-in?code=c&state=\(URLComponents(url: page, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "state" }!.value!)")!
+            }
+            XCTAssertEqual(store.notes.map(\.title), ["Paint"])
+            XCTAssertNil(store.notesProblem)
+        }
+    }
+
     /// Answers the first request only when told to, as a slow network would.
     private actor Slow: NaviAPI {
         private var waiting: CheckedContinuation<Void, Never>?

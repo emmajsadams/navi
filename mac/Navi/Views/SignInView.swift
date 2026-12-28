@@ -21,16 +21,21 @@ struct SignInView: View {
 struct SignInButton: View {
     @Environment(Store.self) private var store
     @Environment(\.webAuthenticationSession) private var browser
+    /// False where another button is already the main one.
+    var isMain = true
     @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(store.isSigningIn ? "Signing In…" : "Sign In", action: signIn).buttonStyle(MainButton()).disabled(store.isSigningIn)
+            Group {
+                if isMain { button.buttonStyle(MainButton()) } else { button }
+            }.disabled(store.isSigningIn)
             if let problem {
                 Label { Text(problem).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.circle").foregroundStyle(Color.overdue) }.font(.callout)
             }
         }
     }
+    private var button: some View { Button(store.isSigningIn ? "Signing In…" : "Sign In", action: signIn) }
     private func signIn() {
         problem = nil
         Task {
@@ -46,7 +51,7 @@ struct SignInAgain: View {
         if store.needsSignIn {
             PanelBox {
                 Notice(text: "You're signed out of Navi. Sign in again, then save. What you typed stays here.", icon: "person.crop.circle.badge.exclamationmark")
-                SignInButton().padding([.horizontal, .bottom], 12)
+                SignInButton(isMain: false).padding([.horizontal, .bottom], 12)
             }
         }
     }

@@ -40,7 +40,7 @@ struct SettingsView: View {
                     Button("Sync Now") { Task { await store.refresh() } }.disabled(!store.isConnected)
                 }
                 if let problem = store.syncProblem { Hairline(); Notice(text: problem, icon: "wifi.exclamationmark"); if store.needsSignIn { SignInButton().padding([.horizontal, .bottom], 12) } }
-                if store.isConnected { Hairline(); line("Sign out of Navi on this Mac") { Button(signingOut ? "Signing Out…" : "Sign Out…") { confirmSignOut = true }.disabled(signingOut) } }
+                if store.isConnected { Hairline(); line("Sign out of Navi on this Mac") { Button(signingOut ? "Signing Out…" : "Sign Out…") { confirmSignOut = true }.disabled(signingOut || store.isSigningIn) } }
             }
         }
         .padding(20).frame(width: 500).background(Color.paper).foregroundStyle(Color.ink)

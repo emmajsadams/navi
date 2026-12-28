@@ -452,6 +452,8 @@ final class EditTests: XCTestCase {
         for _ in 0..<100 where !store.isSigningIn { await Task.yield() }
         XCTAssertTrue(store.isSigningIn)
         do { try await store.signIn { $0 }; XCTFail("should not start") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        await store.signOut()
+        XCTAssertTrue(store.isConnected, "signing out waits too")
         try await first.value
         XCTAssertFalse(store.isSigningIn)
         XCTAssertTrue(store.isConnected)
