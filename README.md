@@ -44,7 +44,7 @@ pnpm test:e2e
 
 Playwright starts two production servers: port 3100 without a backend, and port 3101 against the throwaway one. Projects cover desktop Chromium and mobile Chromium with the iPhone 13 viewport and touch profile (not Safari). Each test signs in as its own new owner. Reports and screenshots go to the ignored `playwright-report/` and `test-results/` directories.
 
-CI runs all of this on every pull request, and builds and tests the iPhone, Watch and Mac apps.
+CI runs all of this on every pull request. The iPhone, Watch and Mac apps are tested on a Mac with `scripts/apple-tests.sh` instead, because GitHub has too few Mac machines ([docs/ios.md](docs/ios.md#tests)).
 
 ## Dependencies and security
 
