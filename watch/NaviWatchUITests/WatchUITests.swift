@@ -4,6 +4,23 @@ final class WatchUITests: XCTestCase {
     private var app: XCUIApplication!
     override func setUp() { continueAfterFailure = false; app = XCUIApplication() }
 
+    /// One press before the tests, which may do nothing. On GitHub the first press after a watch simulator starts is sometimes lost:
+    /// the button lights up, but the app never asks for the text screen. Every test still needs its own first press to work. See issue 64.
+    override class func setUp() {
+        super.setUp()
+        MainActor.assumeIsolated {
+            let app = XCUIApplication()
+            app.launchArguments = ["-demo"]
+            app.launch()
+            let add = app.buttons["Add task"].firstMatch
+            if add.waitForExistence(timeout: 60) {
+                add.tap()
+                print("Warm-up press: \(app.buttons["Done"].firstMatch.waitForExistence(timeout: 20) ? "worked" : "did nothing")")
+            } else { print("Warm-up press: the app did not open") }
+            app.terminate()
+        }
+    }
+
     @MainActor private func start(_ arguments: String...) {
         app.launchArguments = arguments
         app.launch()
