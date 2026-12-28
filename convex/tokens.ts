@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { adminEmail } from "../lib/account";
-import type { Doc } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { fail, text } from "./model";
 
 // Internal: reachable only from Navi's own server code and the deployment owner's CLI.
 export const create = internalMutation({
@@ -13,6 +14,8 @@ export const create = internalMutation({
     return null;
   },
 });
+/** Whose account a browser session or a token made in Settings depends on. Null for tokens made with the command. */
+const accountOf = (token: Doc<"accessTokens">) => token.account ?? token.madeBy ?? null;
 /** About 960 requests a minute for one token, counted in 16 parts. Far above normal use. It slows a runaway client but does not stop one: at this rate the month's allowance lasts hours, and refused requests count too. */
 const SHARDS = 16, PER_SHARD = 60;
 async function withinLimit(ctx: MutationCtx, token: string) {
@@ -32,7 +35,7 @@ export const authenticate = internalMutation({
     if (!token || token.revokedAt !== undefined) return null;
     const now = Date.now();
     if (token.expiresAt !== undefined && token.expiresAt <= now) return null;
-    if (token.account !== undefined && token.account !== adminEmail()) {
+    if (accountOf(token) !== null && accountOf(token) !== adminEmail()) {
       if (adminEmail()) await ctx.db.patch(token._id, { revokedAt: now }); // or it would work again if the setting were changed back
       return null;
     }
@@ -40,13 +43,13 @@ export const authenticate = internalMutation({
     // Navi's own apps stay signed in while they are used. A browser may be a shared one, so its session ends on the day it was given.
     const renew = token.account !== undefined && token.name !== "web";
     if (now - (token.lastUsedAt ?? 0) > 3600_000) await ctx.db.patch(token._id, { lastUsedAt: now, ...(renew ? { expiresAt: now + SESSION } : {}) });
-    return { subject: token.subject, name: token.name, timeZone: token.timeZone, readOnly: token.readOnly ?? false };
+    return { id: token._id, subject: token.subject, name: token.name, timeZone: token.timeZone, readOnly: token.readOnly ?? false };
   },
 });
-/** Forgets an account that is no longer the admin's: its connectors stop, and so do the browsers and apps it signed in. */
+/** Forgets an account that is no longer the admin's: its connectors stop, and so do the browsers and apps it signed in and the tokens it made there. */
 async function forget(ctx: MutationCtx, account: Doc<"accounts">) {
   await ctx.db.delete(account._id);
-  for (const t of await ctx.db.query("accessTokens").collect()) if (t.account === account.email && t.revokedAt === undefined) await ctx.db.patch(t._id, { revokedAt: Date.now() });
+  for (const t of await ctx.db.query("accessTokens").collect()) if (accountOf(t) === account.email && t.revokedAt === undefined) await ctx.db.patch(t._id, { revokedAt: Date.now() });
 }
 /** The admin signed in with their account, which http.ts has checked. Gives that browser or app its own token. Only the account that did this last counts as the admin. */
 export const signedIn = internalMutation({
@@ -90,4 +93,48 @@ export const revoke = internalMutation({ args: { name: v.string() }, handler: as
   const live = (await ctx.db.query("accessTokens").collect()).filter((t) => t.name === name && t.revokedAt === undefined);
   for (const t of live) await ctx.db.patch(t._id, { revokedAt: Date.now() });
   return live.length;
+}});
+
+// Access tokens on the Settings page. http.ts passes the caller's own token id as `session`, never one from the request.
+const working = (t: Doc<"accessTokens">, now = Date.now()) => t.revokedAt === undefined && (t.expiresAt === undefined || t.expiresAt > now);
+/** Only a browser signed in with the admin's account. Any other token is refused, also a signed-in app's, so a stolen one cannot make more. */
+async function manager(ctx: QueryCtx, id: Id<"accessTokens">) {
+  const session = await ctx.db.get(id);
+  return session && session.name === "web" && session.account !== undefined && session.account === adminEmail() && working(session) ? session : null;
+}
+export const mine = internalQuery({ args: { session: v.id("accessTokens") }, handler: async (ctx, { session }) => {
+  if (!(await manager(ctx, session))) return null;
+  return (await ctx.db.query("accessTokens").order("desc").collect()).filter((t) => working(t)).map((t) => ({
+    id: t._id, name: t.name, kind: t.account === undefined ? ("token" as const) : t.name === "web" ? ("browser" as const) : ("app" as const), here: t._id === session, readOnly: t.readOnly ?? false, createdAt: t._creationTime, expiresAt: t.expiresAt ?? null, lastUsedAt: t.lastUsedAt ?? null,
+  })).sort((a, b) => Number(a.kind !== "token") - Number(b.kind !== "token"));
+}});
+const MOST = 50;
+/** The hidden joiner inside emoji such as 👩‍💻. */
+const JOINED = /(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]?)\u200D(?=\p{Extended_Pictographic})/gu;
+export const make = internalMutation({
+  args: { session: v.id("accessTokens"), hash: v.optional(v.any()), name: v.optional(v.any()), readOnly: v.optional(v.any()), days: v.optional(v.any()) },
+  handler: async (ctx, args) => {
+    const session = await manager(ctx, args.session);
+    if (!session) return null;
+    if (typeof args.hash !== "string" || !/^[0-9a-f]{64}$/.test(args.hash)) fail("hash must be SHA-256 hex; never send the token itself");
+    const name = text(typeof args.name === "string" ? args.name : "", "Name", 60);
+    if (/\p{C}/u.test(name.replace(JOINED, ""))) fail("Name can’t have line breaks or hidden characters");
+    if (name.toLowerCase() === "web") fail("Choose another name. “web” means your signed-in browsers");
+    if (["iphone", "mac"].includes(name.toLowerCase())) fail(`Choose another name. “${name}” means Navi’s own app there`);
+    if (typeof args.readOnly !== "boolean") fail("Choose what this token can do");
+    if (args.days !== null && !(Number.isInteger(args.days) && args.days >= 1 && args.days <= 365)) fail("A token can last 1 to 365 days, or until you revoke it");
+    if (await ctx.db.query("accessTokens").withIndex("by_hash", (q) => q.eq("hash", args.hash)).first()) fail("Something went wrong. Try again");
+    const tokens = (await ctx.db.query("accessTokens").collect()).filter((t) => t.account === undefined && working(t));
+    if (tokens.some((t) => t.name === name)) fail(`There is already a token named ${name}`);
+    if (tokens.length >= MOST) fail(`You can have at most ${MOST} tokens. Revoke one first`);
+    await ctx.db.insert("accessTokens", { hash: args.hash, subject: session.subject, name, timeZone: session.timeZone, madeBy: session.account, ...(args.readOnly ? { readOnly: true } : {}), ...(args.days === null ? {} : { expiresAt: Date.now() + args.days * 86_400_000 }) });
+    return true;
+  },
+});
+export const revokeMine = internalMutation({ args: { session: v.id("accessTokens"), id: v.optional(v.any()) }, handler: async (ctx, { session, id }) => {
+  if (!(await manager(ctx, session))) return null;
+  const found = ctx.db.normalizeId("accessTokens", String(id)), token = found && (await ctx.db.get(found));
+  if (!token) return fail("Not found: no such token");
+  if (token.revokedAt === undefined) await ctx.db.patch(token._id, { revokedAt: Date.now() });
+  return true;
 }});

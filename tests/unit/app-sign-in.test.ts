@@ -77,7 +77,7 @@ test("the app signs in with its own proof, and only the code passes through the 
   expect(answer.status).toBe(200);
   expect(answer.headers.get("cache-control")).toBe("no-store");
   const { token } = await answer.json();
-  expect(await check(token)).toEqual({ subject: "me", name: "iphone", timeZone: "Europe/Paris", readOnly: false });
+  expect(await check(token)).toMatchObject({ subject: "me", name: "iphone", timeZone: "Europe/Paris", readOnly: false });
 });
 test("a code is worth nothing without the app's proof, or a second time", async () => {
   const refused = await send({ code: await codeFor(), verifier: "x".repeat(43), device: "iphone" });

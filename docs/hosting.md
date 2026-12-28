@@ -1,6 +1,6 @@
 # Hosted Navi
 
-**Status:** being built ([#5](https://github.com/emmajsadams/navi/issues/5)). The hosted development database holds made-up data only. The hosted production database is empty. Navi in daily use still runs on the owner's Mac ([mcp.md](mcp.md)). Real data moves only after the owner says yes.
+**Status:** in daily use at <https://navi.emmajsadams.com>, with the owner's real data in the production database. The development database holds made-up data only. The copy on the owner's Mac ([mcp.md](mcp.md)) is kept as a fallback, and changes do not pass between the two.
 
 | Part | Where |
 |---|---|
@@ -23,7 +23,7 @@ Use `prod` for production. Merging to `main` publishes the web app but not the d
 
 ## Tokens
 
-Each device has its own token, and only its hash is stored. On a public address a stolen token works from anywhere, so give each one as little as it needs. These also work with `pnpm navi:token`:
+Make them in **Settings → Access tokens** on the web app, in a browser signed in with your account, or with the command above. Each device has its own token, and only its hash is stored. On a public address a stolen token works from anywhere, so give each one as little as it needs. Settings offers the same choices as these options, which also work with `pnpm navi:token`:
 
 - `--read-only`: can look but not change anything. The database itself refuses changes, whatever the device calls.
 - `--days 30`: stops working after that.
@@ -38,5 +38,5 @@ Revoking works from the next request. A token gets about 960 requests a minute, 
 
 ## Not done yet
 
-- Claude Code has connected to the development database. Claude on a phone and ChatGPT have not been tried.
-- Nightly backups of the hosted database.
+- Claude Code and Codex use the hosted MCP server. Claude on a phone and ChatGPT have not been tried.
+- Nightly backups of the hosted database. Until then, run `pnpm navi:hosted backup prod` by hand.

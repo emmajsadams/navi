@@ -10,6 +10,7 @@ import { createServer, type Backend } from "../mcp/server";
 import { api, internal } from "./_generated/api";
 import { MAX_FILE } from "./files";
 import { httpAction, type ActionCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 
 const refuse = (status: number, message: string, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }), { status, headers: { "content-type": "application/json", ...headers } });
@@ -63,6 +64,12 @@ const mutations = {
   // Keeping a memory is only possible here, never over MCP, so that an AI can't approve what it suggested.
   addMemory: api.memories.add, keepMemory: api.memories.keep, updateMemory: api.memories.update, forgetMemory: api.memories.setForgotten, deleteMemory: api.memories.remove,
 };
+/** Access tokens on the Settings page. These need more than a working token: see tokens.ts. */
+const tokenCalls = {
+  tokens: (ctx: ActionCtx, session: Id<"accessTokens">) => ctx.runQuery(internal.tokens.mine, { session }),
+  createToken: (ctx: ActionCtx, session: Id<"accessTokens">, { hash, name, readOnly, days }: Record<string, unknown>) => ctx.runMutation(internal.tokens.make, { session, hash, name, readOnly, days }),
+  revokeToken: (ctx: ActionCtx, session: Id<"accessTokens">, { id }: Record<string, unknown>) => ctx.runMutation(internal.tokens.revokeMine, { session, id }),
+};
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
 const READ_ONLY = "This device can only read Navi, so nothing was changed.";
 const own = <T extends object>(from: T, key: unknown) => (typeof key === "string" && Object.hasOwn(from, key) ? from[key as keyof T] : undefined);
@@ -76,13 +83,17 @@ const web = httpAction(async (ctx, request) => {
   if (text.length > 2_000_000) return json(413, { error: "Too large to save" });
   let call: { fn?: unknown; args?: unknown };
   try { call = JSON.parse(text); } catch { return json(400, { error: "Bad request" }); }
-  const query = own(queries, call?.fn), mutation = own(mutations, call?.fn);
-  if (!query && !mutation) return json(400, { error: "Unknown function" });
+  const query = own(queries, call?.fn), mutation = own(mutations, call?.fn), tokenCall = own(tokenCalls, call?.fn);
+  if (!query && !mutation && !tokenCall) return json(400, { error: "Unknown function" });
   if (mutation && token.readOnly) return json(403, { error: READ_ONLY });
   const args = { ...(call.args as object) } as Record<string, unknown>;
   if (mutation && !/Feed$|File$|^uploadUrl$/.test(call.fn as string)) args.actor = token.name;
   if (call.fn === "updateTasks") args.today = dateIn(token.timeZone);
   try {
+    if (tokenCall) {
+      const value = await tokenCall(ctx, token.id, args);
+      return value === null ? json(403, { error: "To manage access tokens, sign in to Navi with your account." }) : json(200, { value });
+    }
     const db = await connect(token);
     return json(200, { value: query ? await db.query(query, args as never) : await db.mutation(mutation!, args as never) });
   } catch (cause) {

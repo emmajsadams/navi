@@ -13,13 +13,15 @@ const test = base.extend<{ device: { token: string; call: <T>(fn: string, args?:
   baseURL: "http://127.0.0.1:3101",
   device: async ({}, provide) => {
     const token = `navi_${randomBytes(32).toString("base64url")}`;
-    await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(token), subject: `eval-${randomUUID()}`, name: "e2e", timeZone: "America/Los_Angeles" }));
+    const name = `e2e ${randomUUID()}`;
+    await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(token), subject: `eval-${randomUUID()}`, name, timeZone: "America/Los_Angeles" }));
     await provide({ token, call: async (fn, args = {}) => {
       const answer = await fetch("http://127.0.0.1:3311/app", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ fn, args }) });
       const body = await answer.json();
       if (!answer.ok) throw new Error(body.error);
       return body.value;
     } });
+    await admin("run", "tokens:revoke", JSON.stringify({ name })); // or they add up to the most tokens Settings allows
   },
   page: async ({ page, device }, provide) => {
     await page.goto(`/sign-in#${device.token}`);
@@ -650,8 +652,8 @@ for (const theme of ["light", "dark"] as const) test(`looks right with a full da
 });
 
 test("a browser that signed in when the app was called Luma stays signed in and keeps its unsaved text", async ({ browser }) => {
-  const token = `luma_${randomBytes(32).toString("base64url")}`, call = async (fn: string, args: object) => (await (await fetch("http://127.0.0.1:3311/app", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ fn, args }) })).json()).value;
-  await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(token), subject: `eval-${randomUUID()}`, name: "old", timeZone: "America/Los_Angeles" }));
+  const token = `luma_${randomBytes(32).toString("base64url")}`, name = `old ${randomUUID()}`, call = async (fn: string, args: object) => (await (await fetch("http://127.0.0.1:3311/app", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ fn, args }) })).json()).value;
+  await admin("run", "tokens:create", JSON.stringify({ hash: await sha256(token), subject: `eval-${randomUUID()}`, name, timeZone: "America/Los_Angeles" }));
   const { id } = await call("createNote", { title: "Plan", body: "Saved" }), base = await call("note", { id });
   const context = await browser.newContext({ baseURL: "http://127.0.0.1:3101" });
   await context.addCookies([{ name: "luma_session", value: token, url: "http://127.0.0.1:3101", httpOnly: true, sameSite: "Lax" }]);
@@ -680,6 +682,7 @@ test("a browser that signed in when the app was called Luma stays signed in and 
   await expect(page).toHaveURL(/sign-in/);
   expect(await context.cookies()).toEqual([]);
   await context.close();
+  await admin("run", "tokens:revoke", JSON.stringify({ name }));
 });
 
 type MemoryLists = Record<"waiting" | "kept" | "forgotten", { id: string; text: string; version: number }[]>;
