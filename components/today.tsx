@@ -10,7 +10,7 @@ import { Empty } from "./ui";
 export function TodayPage() {
   const { data, today } = useNavi();
   const { events, problem } = useEvents(today, addDays(today, 2));
-  if (!data) return <Loading />;
+  if (!data) return <Loading title="Today" line />;
   const due = data.tasks.filter((t) => t.dueDate === today).sort(byUrgency), overdue = data.tasks.filter((t) => t.dueDate && t.dueDate < today).sort(byUrgency);
   const next = data.tasks.filter((t) => t.dueDate && t.dueDate > today && t.dueDate <= addDays(today, 7)).sort(byDue);
   const date = new Date(`${today}T12:00`);

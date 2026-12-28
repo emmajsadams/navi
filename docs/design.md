@@ -2,7 +2,7 @@
 
 How Navi looks, on every device. The owner approved this direction on December 26, 2026.
 
-**Status:** the web app follows this page. [#33](https://github.com/emmajsadams/navi/issues/33) changes the iPhone app to match. Build anything new, such as the Apple Watch and Mac apps, to it too.
+**Status:** the web, iPhone, Mac and Apple Watch apps follow this page. Build anything new to it too.
 
 ## The idea
 
@@ -36,7 +36,7 @@ Make every size from [icon-light.svg](design/icon-light.svg) and [icon-dark.svg]
 | Overdue | `#a62f4a` | `#f58a9d` |
 | Selected | `#dfecea` | `#1f3838` |
 
-Text, secondary text, accent and overdue all have at least 5.7:1 contrast on the background and on panels. Text on an accent-coloured button uses the background colour. Follow the system's light or dark setting; the web app can also be set by hand.
+Text, secondary text, accent and overdue all have at least 5.7:1 contrast on the background and on panels. Text on an accent-coloured button uses the background colour. Where the system insists on white, as on iPhone swipe buttons, use the light accent in both modes. Follow the system's light or dark setting; the web app can also be set by hand.
 
 In an Xcode colour set, write a full component as `"1.000"`. Xcode reads `"1"` as 1 out of 255, which once made every button in the iPhone app invisible.
 
@@ -46,6 +46,7 @@ In an Xcode colour set, write a full component as `"1.000"`. Xcode reads `"1"` a
 - Tasks have a round checkbox on the left, then the title, with date, repeat and project in small secondary text below.
 - An overdue task has a red checkbox and a red date. The date always says it too, so colour is never the only sign.
 - Priority is written in words (Urgent, High, Medium) with a flag, in the secondary colour. It has no colour of its own, because red already means overdue.
+- While something loads, show what is already known, such as the heading or a note's title. Plain placeholder rows appear only after a third of a second, and nothing pulses or spins.
 - One main button per screen, filled with the accent colour. Everything else is quiet.
 - iPhone and Watch use the system font and standard controls, so text size and accessibility settings work.
 - On an open iPhone Duo, lists sit beside what they open ([#32](https://github.com/emmajsadams/navi/issues/32)).
