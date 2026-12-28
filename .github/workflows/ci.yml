@@ -66,7 +66,7 @@ jobs:
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path ios/build/tests.xcresult --output-path ios/build/screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ios-screenshots-${{ github.sha }}
@@ -107,7 +107,7 @@ jobs:
           mkdir -p ios/build/diagnostics
           cp ~/Library/Logs/DiagnosticReports/Navi* ios/build/diagnostics/ || echo "No crash reports"
           xcrun simctl spawn "$WATCH" log show --style compact --last 30m --predicate 'eventMessage CONTAINS "com.emmajsadams.navi" AND process IN {"installcoordinationd", "installd", "runningboardd", "Carousel"}' > ios/build/diagnostics/system.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
         with:
           name: watch-diagnostics-${{ github.sha }}-${{ github.run_attempt }}
@@ -117,7 +117,7 @@ jobs:
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path ios/build/tests.xcresult --output-path ios/build/screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: watch-screenshots-${{ github.sha }}
@@ -142,7 +142,7 @@ jobs:
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path mac/build/tests.xcresult --output-path mac/build/screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mac-screenshots-${{ github.sha }}
@@ -169,7 +169,7 @@ jobs:
       - name: Start a throwaway local backend for the signed-in tests
         run: NAVI_PORT=3310 pnpm navi:setup
       - run: pnpm test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: browser-evidence-${{ github.sha }}
