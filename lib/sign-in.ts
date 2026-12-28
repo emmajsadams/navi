@@ -30,8 +30,8 @@ export const APP = "app.";
  *  Without it, another app could skip /start, which always asks who it is, and get a code from a browser that is still signed in. */
 export const APP_PENDING = "navi_app_sign_in";
 /** Back to the app, from Apple's sign-in sheet. Never with a token: other apps can ask to open these addresses too. */
-export const toApp = (result: { code: string } | { problem: string }, state: string) =>
-  new NextResponse(null, { status: 302, headers: { location: `navi://signed-in?${new URLSearchParams({ ...result, state })}`, "cache-control": "no-store" } });
+export const toApp = (result: { code: string } | { problem: string }, state?: string) =>
+  new NextResponse(null, { status: 302, headers: { location: `navi://signed-in?${new URLSearchParams({ ...result, ...(state ? { state } : {}) })}`, "cache-control": "no-store" } });
 
 export type Problem = "expired" | "account" | "service" | "off";
 /** Swaps the one-time code for a Navi session. The account service checks the proof, and the database checks who it was. */

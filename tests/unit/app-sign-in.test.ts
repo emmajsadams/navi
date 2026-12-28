@@ -114,19 +114,27 @@ test("the app hears what went wrong", async () => {
   expect((await send({ code: "c", verifier, device: "iphone" })).status).toBe(503);
 });
 test("another app can't skip the page that asks who it is, and still get a code", async () => {
-  const refused = "https://navi.test/sign-in?problem=expired";
+  const refused = "navi://signed-in?problem=expired";
   // It goes to the account service itself, without asking for a login. A browser that is still signed in there gets a code at once.
   for (const odd of [`app.${state}`, "app.", "app.short", `app.${state}&x=1`]) expect((await backWith({ code: "c", state: odd })).headers.get("location"), odd).toBe(refused);
   // Nor with a sign-in this app started: the mark in the browser is for that one only, and works once.
   const sent = stateAt(await begin());
   expect((await backWith({ code: "c", state: `app.${state}` })).headers.get("location")).toBe(refused);
+  expect((await backWith({ code: "c", state: sent })).headers.get("location"), "someone else's answer doesn't use up the mark").toBe(`navi://signed-in?code=c&state=${state}`);
   expect((await backWith({ code: "c", state: sent })).headers.get("location")).toBe(refused);
   // Nor by using the mark a browser gets for its own sign-in, or the other way round.
   const browser = stateAt(keep(await start(at("/api/session/start"))));
   expect((await backWith({ code: "c", state: `app.${browser}` })).headers.get("location")).toBe(refused);
   jar.clear();
   const app = stateAt(await begin());
-  expect((await backWith({ code: "c", state: app.slice(4) })).headers.get("location")).toBe(refused);
+  expect((await backWith({ code: "c", state: app.slice(4) })).headers.get("location")).toBe("https://navi.test/sign-in?problem=expired");
+});
+test("an app sign-in that took too long goes back to the app, not to the website's own sign-in", async () => {
+  const { code, state: sent } = approve(await begin());
+  jar.clear(); // what the browser does after ten minutes
+  const back = await backWith({ code, state: sent });
+  expect(back.headers.get("location")).toBe("navi://signed-in?problem=expired");
+  expect(back.headers.get("cache-control")).toBe("no-store");
 });
 test("only the app's own names are used in the change history", async () => {
   for (const [device, name] of [["mac", "mac"], ["iphone", "iphone"], ["claude.ai", "web"], [undefined, "web"], [7, "web"]] as const) {

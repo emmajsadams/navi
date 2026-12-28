@@ -16,8 +16,9 @@ export async function GET(request: Request) {
   // The app keeps its own state and proof, so it does the swap. This only hands it the code, and only in the browser where /start asked who it is.
   if (asked.get("state")?.startsWith(APP)) {
     const [sent, appsOwn] = ((await cookies()).get(APP_PENDING)?.value ?? "").split("~"), known = !!appsOwn && asked.get("state") === sent, code = asked.get("code");
-    const answer = !known ? go("/sign-in?problem=expired")
-      : toApp(settings && (asked.get("iss") ?? settings.issuer) !== settings.issuer ? { problem: "expired" } : code ? { code } : { problem: "cancelled" }, appsOwn);
+    // Too late, or not asked for here. The app gets no code, and the mark stays for the sign-in it belongs to.
+    if (!known) return toApp({ problem: "expired" });
+    const answer = toApp(settings && (asked.get("iss") ?? settings.issuer) !== settings.issuer ? { problem: "expired" } : code ? { code } : { problem: "cancelled" }, appsOwn);
     answer.cookies.set(APP_PENDING, "", { path: "/api/session", maxAge: 0, httpOnly: true, sameSite: "lax", secure });
     return answer;
   }
