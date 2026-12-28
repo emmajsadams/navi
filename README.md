@@ -48,7 +48,7 @@ CI runs all of this on every pull request, and builds and tests the iPhone, Watc
 
 ## Dependencies and security
 
-GitHub scans the code, its packages and every push for problems. Dependabot opens upgrades, and the minor ones merge themselves once the tests pass. See [docs/dependencies.md](docs/dependencies.md).
+GitHub scans the code, its packages and every push for problems. Dependabot opens upgrades, and minor package upgrades merge themselves once the tests pass. See [docs/dependencies.md](docs/dependencies.md).
 
 ## Install metadata
 
