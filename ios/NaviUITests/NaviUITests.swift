@@ -59,6 +59,84 @@ final class NaviUITests: XCTestCase {
         shot("7-settings")
     }
 
+    /// The system's own greys are too pale on Navi's background, so this measures what is really drawn.
+    @MainActor func testSmallTextIsEasyToReadInLightAndDark() throws {
+        continueAfterFailure = true // report every pale text at once
+        for name in ["light", "dark"] {
+            start("-demo", "-look", name)
+            XCTAssertTrue(app.staticTexts["Due today"].waitForExistence(timeout: 20))
+            try waitUntilDrawn(dark: name == "dark")
+            try readable("Due today", name)
+            tab("Tasks").tap()
+            XCTAssertTrue(app.staticTexts["Projects"].waitForExistence(timeout: 5))
+            try readable("Projects", name)
+            try readable("6", name) // how many tasks there are
+            tab("Settings").tap()
+            XCTAssertTrue(app.staticTexts["Connection"].waitForExistence(timeout: 5))
+            try readable("Connection", name)
+            try readable("A reminder made on another device", name)
+            try isTeal(app.buttons["Sync now"], name)
+            shot("10-settings-\(name)")
+            tab("Notes").tap()
+            app.buttons["Add note"].firstMatch.tap()
+            XCTAssertTrue(app.textViews["Note text"].waitForExistence(timeout: 5))
+            try waitUntilDrawn(dark: name == "dark") // still, after moving around
+            try isTeal(app.buttons["Cancel"], name) // forms open in their own layer
+            shot("11-note-editor-\(name)")
+        }
+    }
+    @MainActor private func readable(_ words: String, _ mode: String) throws {
+        let text = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+        XCTAssertTrue(text.exists, words)
+        let light = try brightness(text.screenshot().image)
+        let contrast = ((light.max() ?? 0) + 0.05) / ((light.min() ?? 0) + 0.05)
+        XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(words), \(mode)")
+    }
+    /// iOS 26 once drew every button in the system's blue. Teal has no more blue than green in either mode.
+    @MainActor private func isTeal(_ button: XCUIElement, _ mode: String) throws {
+        let pixels: [UInt8] = try self.pixels(of: button.screenshot().image)
+        var strongest = 0, blueOverGreen = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let red = Int(pixels[i]), green = Int(pixels[i + 1]), blue = Int(pixels[i + 2])
+            let color = max(red, green, blue) - min(red, green, blue)
+            if color > strongest { strongest = color; blueOverGreen = blue - green }
+        }
+        XCTAssertGreaterThan(strongest, 40, "The button has a colour, \(mode)")
+        XCTAssertLessThan(blueOverGreen, 20, "The button is teal, not blue, \(mode)")
+    }
+    /// Without this check, the dark half could measure a light screen and pass.
+    @MainActor private func waitUntilDrawn(dark: Bool) throws {
+        for _ in 1...10 {
+            let light = try brightness(app.screenshot().image).sorted()
+            if (light[light.count / 2] < 0.2) == dark { return }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTFail("The screen never turned \(dark ? "dark" : "light")")
+    }
+    /// How light each pixel is, from 0 to 1, as WCAG measures it.
+    private func brightness(_ picture: UIImage) throws -> [Double] {
+        let pixels: [UInt8] = try self.pixels(of: picture)
+        // Small typed steps: older Xcode versions give up on this as one expression.
+        let curve: [Double] = (0...255).map { (value: Int) -> Double in
+            let c = Double(value) / 255
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return stride(from: 0, to: pixels.count, by: 4).map { (i: Int) -> Double in
+            let red: Double = 0.2126 * curve[Int(pixels[i])]
+            let green: Double = 0.7152 * curve[Int(pixels[i + 1])]
+            let blue: Double = 0.0722 * curve[Int(pixels[i + 2])]
+            return red + green + blue
+        }
+    }
+    /// Red, green, blue and alpha of each pixel, from 0 to 255.
+    private func pixels(of picture: UIImage) throws -> [UInt8] {
+        let image = try XCTUnwrap(picture.cgImage)
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try XCTUnwrap(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return pixels
+    }
+
     @MainActor func testAFailedSaveSaysSoAndKeepsTheText() {
         start("-demo", "-offline")
         XCTAssertTrue(app.buttons["Add task"].waitForExistence(timeout: 20))
@@ -78,6 +156,18 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.alerts["That didn't work"].waitForExistence(timeout: 5))
         app.alerts.buttons["OK"].tap()
         XCTAssertTrue(app.staticTexts["Send the invoice"].exists)
+    }
+
+    /// Unlike a lost connection, this does not fix itself, so the old text can't be left up as if it were current.
+    @MainActor func testAnOpenNoteSaysWhenItWasDeletedElsewhere() {
+        start("-demo", "-lose-note")
+        tab("Notes").tap()
+        XCTAssertTrue(app.staticTexts["Trip ideas"].waitForExistence(timeout: 20))
+        app.staticTexts["Trip ideas"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
+        tab("Tasks").tap()
+        tab("Notes").tap()
+        XCTAssertTrue(app.staticTexts["This note was deleted."].waitForExistence(timeout: 5))
     }
 
     /// Coming back to a note, or folding the phone, loads it again. That failing is not something the person did.
@@ -143,8 +233,10 @@ final class NaviUITests: XCTestCase {
         try fold(to: 110); shot("duo-2-note-half-folded")
         try fold(to: 0)
         XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5), "The note is still open")
-        XCTAssertFalse(app.buttons["Add note"].isHittable, "Only the note fits")
-        shot("duo-3-note-closed")
+        let covered = expectation(for: NSPredicate(format: "isHittable == false"), evaluatedWith: app.buttons["Add note"])
+        let result = XCTWaiter().wait(for: [covered], timeout: 10) // a busy Mac takes longer to finish the change of screen
+        shot("duo-3-note-closed") // before checking, so a failure shows what was there
+        XCTAssertEqual(result, .completed, "Only the note fits")
         goBack()
         XCTAssertTrue(app.staticTexts["Paint colors"].waitForExistence(timeout: 5), "There is a way back to the list")
         XCTAssertTrue(app.buttons["Add note"].isHittable)
@@ -202,7 +294,7 @@ final class NaviUITests: XCTestCase {
         try fold(to: 180)
         defer { try? fold(to: 0) }
         start("-demo")
-        for (place, words, found) in [("Notes", "ferns", "No Results"), ("Tasks", "stars", "No Results"), ("Notes", "Sage", "Paint colors")] {
+        for (place, words, found) in [("Notes", "ferns", "No results"), ("Tasks", "stars", "No results"), ("Notes", "Sage", "Paint colors")] {
             tab(place).tap()
             let field = app.searchFields.firstMatch
             if !field.waitForExistence(timeout: 5) { app.buttons["Search"].firstMatch.tap() }
@@ -215,6 +307,7 @@ final class NaviUITests: XCTestCase {
             field.typeText(words)
             typed(words, in: field)
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", found)).firstMatch.waitForExistence(timeout: 5), words)
+            field.typeText("\n") // puts away the keyboard, which can cover the tabs
         }
         app.staticTexts["Paint colors"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Sage for the kitchen")).firstMatch.waitForExistence(timeout: 5))
@@ -249,6 +342,8 @@ final class NaviUITests: XCTestCase {
         start()
         XCTAssertTrue(app.staticTexts["Connect to your Navi"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["Connect"].isEnabled)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Tailscale")).firstMatch.exists)
+        XCTAssertEqual(app.textFields["Address"].value as? String, "https://navi.emmajsadams.com/api/mcp")
         shot("8-connect")
     }
 }
