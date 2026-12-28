@@ -198,4 +198,17 @@ final class SignInTests: XCTestCase {
         await store.signOut()
         XCTAssertFalse(store.needsSignIn); XCTAssertFalse(store.isConnected); XCTAssertEqual(store.tasks, [])
     }
+
+    /// Only memory was asked for, as when its screen opens.
+    private struct NoMemories: NaviAPI {
+        func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data { try JSONEncoder().encode(TaskPage(tasks: [], truncated: false)) }
+        func app(_ name: String, _ arguments: [String: JSONValue]) async throws -> Data { throw NaviError.unauthorized }
+    }
+    @MainActor func testMemoryAlsoNoticesThatTheSessionEnded() async {
+        let store = Store(api: NoMemories())
+        await store.loadMemories()
+        XCTAssertTrue(store.needsSignIn)
+        XCTAssertEqual(store.syncProblem, NaviError.unauthorized.localizedDescription)
+        XCTAssertEqual(store.memoriesProblem, NaviError.unauthorized.localizedDescription)
+    }
 }

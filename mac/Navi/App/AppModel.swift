@@ -175,8 +175,8 @@ final class AppModel {
         return place == .notes ? note?.canSave == true : place != .memory && task?.canSave == true
     }
 
-    func disconnect() {
-        store.disconnect()
+    func signOut() async {
+        await store.signOut()
         taskId = nil; noteId = nil; tasks = [:]; notes = [:]; newTask = nil; newNote = nil; memoryEdit = nil; memoryId = nil; trashing = nil; search = ""; place = .today
         undoManager?.removeAllActions(withTarget: self)
         quickAdd = TaskEdit(new: TaskDraft(dueDate: Day.string(Date())))
@@ -204,20 +204,5 @@ final class AppModel {
         store.openedTask = nil
         search = ""; place = .all
         select(task: id)
-    }
-
-    /// Each Navi has its own tokens, so the command to cancel one depends on where this Mac is connected.
-    static func disconnectMessage(_ connection: Connection?) -> String {
-        let message = "This removes the saved tasks, reminders and access token from this Mac, and anything typed but not saved. Your data in Navi stays."
-        guard let connection else { return message }
-        let command = connection.url.host() == URL(string: Connection.hosted)?.host() ? "pnpm navi:hosted token prod revoke mac" : "pnpm navi:token revoke mac"
-        return message + " To cancel the token itself, run \(command) in the Navi folder."
-    }
-    /// Finds the address and token in whatever the token command printed. A token on its own is for the hosted Navi; one
-    /// that came with anything else needs a good address there too, so it is never sent to the wrong server.
-    static func connection(in text: String) -> Connection? {
-        if let alone = Connection(address: Connection.hosted, token: text) { return alone }
-        guard let address = text.firstMatch(of: /https:\/\/[^\s"']+\/mcp\b/), let token = text.firstMatch(of: /navi_[A-Za-z0-9_-]{43}/) else { return nil }
-        return Connection(address: String(address.output), token: String(token.output))
     }
 }

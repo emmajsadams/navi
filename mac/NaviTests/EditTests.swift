@@ -413,34 +413,51 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(edit.text, "Mine")
     }
 
-    // MARK: Connecting
+    // MARK: Signing in
 
-    func testReadsWhatTheTokenCommandPrints() {
-        let token = "navi_" + String(repeating: "a", count: 43)
-        let printed = "Token for mac. It is shown only once:\n\n  \(token)\n\nOn that device, for Claude Code:\n  claude mcp add --scope user --transport http navi https://mac.example.ts.net:8447/mcp --header \"Authorization: Bearer \(token)\"\n"
-        XCTAssertEqual(AppModel.connection(in: printed), Connection(address: "https://mac.example.ts.net:8447/mcp", token: token))
-        XCTAssertNil(AppModel.connection(in: "https://mac.example.ts.net:8447/mcp"))
-        XCTAssertNil(AppModel.connection(in: printed.replacingOccurrences(of: "https:", with: "http:")))
+    private struct Ended: NaviAPI {
+        func call(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Data { throw NaviError.unauthorized }
     }
-    /// A token copied on its own is for the hosted Navi. One copied with some other address never is.
-    func testATokenAloneIsForTheHostedNavi() {
-        let token = "navi_" + String(repeating: "b", count: 43)
-        let hosted = Connection(address: "https://navi.emmajsadams.com/api/mcp", token: token)
-        XCTAssertNotNil(hosted)
-        XCTAssertEqual(AppModel.connection(in: "  \(token)\n"), hosted)
-        XCTAssertEqual(AppModel.connection(in: "claude mcp add navi https://navi.emmajsadams.com/api/mcp --header \"Authorization: Bearer \(token)\""), hosted)
-        XCTAssertNil(AppModel.connection(in: "http://mac.example/mcp \(token)"))
+    func testAnEndedSessionAsksToSignInAgainAndKeepsWhatIsTyped() async {
+        let store = Store(api: Ended()), model = AppModel(store: store)
+        model.startTask()
+        model.newTask?.draft.title = "Half typed"
+        await store.refresh()
+        XCTAssertTrue(store.needsSignIn)
+        XCTAssertEqual(store.syncProblem, "You're signed out of Navi. Sign in again.")
+        XCTAssertEqual(model.newTask?.draft.title, "Half typed")
+        XCTAssertEqual(NaviError.notConnected.localizedDescription, "Sign in to Navi first.")
     }
-    /// A Mac can still be paired with a Navi running on a Mac, where the hosted command would cancel nothing.
-    func testDisconnectingSaysHowToCancelThisToken() {
-        let token = "navi_" + String(repeating: "c", count: 43)
-        for address in [Connection.hosted, Connection.hosted + "/"] {
-            let message = AppModel.disconnectMessage(Connection(address: address, token: token))
-            XCTAssertTrue(message.contains("run pnpm navi:hosted token prod revoke mac in"), message)
+    func testSigningOutForgetsEverythingAndSigningInStartsAgain() async throws {
+        let model = AppModel(store: store)
+        model.place = .notes
+        model.search = "paint"
+        model.startTask()
+        model.newTask?.draft.title = "Half typed"
+        await model.signOut()
+        XCTAssertFalse(store.isConnected)
+        XCTAssertEqual(store.tasks, [])
+        XCTAssertEqual(model.unsavedCount, 0)
+        XCTAssertEqual(model.search, "")
+        XCTAssertEqual(model.place, .today)
+        try await store.signIn { $0 } // sample data
+        XCTAssertTrue(store.isConnected)
+        XCTAssertFalse(store.tasks.isEmpty)
+    }
+    /// A session ends when signing out. A token made on a computer may be used elsewhere, so it is left alone, and each Navi has its own command for that.
+    func testSigningOutSaysWhatIsLeft() throws {
+        var hosted = try XCTUnwrap(Connection(address: Connection.hosted, token: "navi_" + String(repeating: "c", count: 43)))
+        XCTAssertTrue(Connection.signOutMessage(hosted).contains("run pnpm navi:hosted token prod revoke mac on"), Connection.signOutMessage(hosted))
+        let own = try XCTUnwrap(Connection(address: "https://mac.example.ts.net:8447/mcp", token: hosted.token))
+        XCTAssertTrue(Connection.signOutMessage(own).contains("run pnpm navi:token revoke mac on"), Connection.signOutMessage(own))
+        hosted.signedIn = true
+        for connection in [hosted, nil] {
+            let message = Connection.signOutMessage(connection)
+            XCTAssertFalse(message.contains("pnpm"), message)
+            XCTAssertTrue(message.contains("from this Mac"), message)
+            XCTAssertFalse(message.contains("phone"), message)
         }
-        let own = AppModel.disconnectMessage(Connection(address: "https://mac.example.ts.net:8447/mcp", token: token))
-        XCTAssertTrue(own.contains("run pnpm navi:token revoke mac in"), own)
-        XCTAssertFalse(AppModel.disconnectMessage(nil).contains("pnpm"))
+        XCTAssertTrue(SignIn.leftOpen.contains("revoke mac "))
     }
     /// What Apple checks when a build is uploaded.
     func testSaysWhatAppleAsks() throws {

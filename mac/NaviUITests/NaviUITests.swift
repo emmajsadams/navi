@@ -174,14 +174,27 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Not saved"].firstMatch.waitForExistence(timeout: 5), "the window came back with the unsaved text")
     }
 
-    @MainActor func testConnectingStartsWithTheHostedNavi() {
-        app.launchArguments = ["-demo", "YES", "-connect", "YES", "-ApplePersistenceIgnoreState", "YES"]
-        app.launch()
-        XCTAssertTrue(app.staticTexts["Connect to your Navi"].waitForExistence(timeout: 20))
-        XCTAssertEqual(app.textFields["Address"].value as? String, "https://navi.emmajsadams.com/api/mcp")
-        XCTAssertFalse(app.buttons["Connect"].isEnabled, "it needs a token")
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "Tailscale", "Tailscale")).firstMatch.exists)
-        shot("connect")
+    @MainActor func testSignOutAndInAgain() {
+        start()
+        app.typeKey(",", modifierFlags: .command)
+        app.buttons["Sign Out…"].click()
+        let confirm = app.buttons["Sign Out"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        shot("sign-out")
+        confirm.click()
+        XCTAssertTrue(app.staticTexts["Sign in to Navi"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields.firstMatch.exists || app.secureTextFields.firstMatch.exists, "no address or token to fill in")
+        app.typeKey("w", modifierFlags: .command) // Settings
+        shot("sign-in")
+        app.buttons["Sign In"].firstMatch.click()
+        XCTAssertTrue(app.buttons["task-2"].waitForExistence(timeout: 5))
+    }
+    @MainActor func testAnEndedSessionKeepsTheListAndOffersSignIn() {
+        start("-session-ended", "YES")
+        app.typeKey("r", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["Sign In"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["task-2"].exists)
+        shot("session-ended")
     }
 
     @MainActor func testScreenshotsInLightAndDark() {

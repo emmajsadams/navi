@@ -61,10 +61,10 @@ final class MemoryTests: XCTestCase {
         XCTAssertEqual(model.place, .all)
     }
 
-    func testDisconnectingForgetsEverything() {
+    func testSigningOutForgetsMemory() async {
         model.select(memory: "m3")
         model.startMemory()
-        model.disconnect()
+        await model.signOut()
         XCTAssertNil(model.memoryEdit)
         XCTAssertNil(model.memory)
         XCTAssertNil(store.memories)

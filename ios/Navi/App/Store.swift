@@ -1,5 +1,6 @@
-import Foundation
+import AuthenticationServices
 import Observation
+import SwiftUI
 
 @MainActor @Observable
 final class Store {
@@ -75,6 +76,13 @@ final class Store {
         let signIn = SignIn()
         let new = try await signIn.connection(code: signIn.code(from: try await browser(signIn.page)), configuration: network())
         do { try await connect(new) } catch { _ = await SignIn.end(new, configuration: network()); throw error } // or nobody would have it, but it would still work
+    }
+    /// Shows the page in Apple's own sheet, which leaves nobody signed in there afterwards.
+    func signIn(with browser: WebAuthenticationSession) async throws {
+        try await signIn { page in
+            do { return try await browser.authenticate(using: page, callbackURLScheme: SignIn.scheme, preferredBrowserSession: .ephemeral) }
+            catch ASWebAuthenticationSessionError.canceledLogin { throw SignIn.cancelled }
+        }
     }
     /// Ends the session, then forgets everything here. Works without a connection too, and then says what is left.
     func signOut() async {
@@ -165,7 +173,11 @@ final class Store {
             guard started == session, load > memoryShown else { return }
             memoryShown = load; memoriesProblem = nil
             show(found)
-        } catch is CancellationError {} catch { if started == session, load > memoryShown { memoriesProblem = error.localizedDescription } }
+        } catch is CancellationError {} catch {
+            guard started == session, load > memoryShown else { return }
+            memoriesProblem = error.localizedDescription
+            if error as? NaviError == .unauthorized { needsSignIn = true; syncProblem = memoriesProblem }
+        }
     }
     private func show(_ found: Memories) {
         let isNews = memories?.waiting != found.waiting

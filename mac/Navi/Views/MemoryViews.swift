@@ -13,7 +13,7 @@ struct MemoryList: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if let problem = store.memoriesProblem { PanelBox { Notice(text: problem, icon: "wifi.exclamationmark") } }
+                    if let problem = store.memoriesProblem { PanelBox { Notice(text: problem, icon: "wifi.exclamationmark") } } // the sidebar has the button for signing in again
                     if !waiting.isEmpty { group("Waiting for you (\(waiting.count))", waiting, note: "No AI sees these until you keep them.") }
                     if !kept.isEmpty { group("About you", kept, note: "Every AI you connect reads these. For anything longer, make a note.") }
                     if !forgotten.isEmpty { group("Forgotten", forgotten, note: "No AI sees these.") }

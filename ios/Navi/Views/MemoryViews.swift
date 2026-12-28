@@ -14,6 +14,7 @@ struct MemoryView: View {
             List {
                 if let problem = store.memoriesProblem {
                     Label { Text(problem).font(.footnote) } icon: { Image(systemName: "wifi.exclamationmark").foregroundStyle(Color(.overdue)) }.panelRow()
+                    if store.needsSignIn { SignInButton().panelRow() }
                 }
                 if !lists.waiting.isEmpty {
                     Section { ForEach(lists.waiting) { waiting($0, isFirst: $0.id == lists.waiting.first?.id) } } header: { Text("Waiting for you (\(lists.waiting.count))").quiet } footer: { Text("No AI sees these until you keep them.").quiet }

@@ -10,6 +10,7 @@ export async function POST(request: Request) {
   try { asked = text.length < 10_000 ? JSON.parse(text) : null; } catch { /* refused below */ }
   const { code, verifier, timeZone, device } = asked ?? {};
   if (typeof code !== "string" || !code || code.length > 4000 || typeof verifier !== "string" || !NONCE.test(verifier)) return json(400, { problem: "expired" });
+  if (device !== "iphone" && device !== "mac") return json(400, { problem: "expired" }); // anything else would become a browser's session, which may manage access tokens
   const done = await finishSignIn({ origin: publicOrigin(request), code, verifier, timeZone, device });
   return "problem" in done ? json({ expired: 400, account: 403, service: 502, off: 503 }[done.problem], done) : json(200, done);
 }

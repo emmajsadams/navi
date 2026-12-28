@@ -17,7 +17,7 @@ struct SignInView: View {
     }
 }
 
-/// Opens the website's sign-in in Apple's own sheet, which leaves nobody signed in there afterwards.
+/// Opens the website's sign-in. What goes wrong is said under the button.
 struct SignInButton: View {
     @Environment(Store.self) private var store
     @Environment(\.webAuthenticationSession) private var browser
@@ -37,12 +37,7 @@ struct SignInButton: View {
     private func signIn() {
         working = true; problem = nil
         Task {
-            do {
-                try await store.signIn { page in
-                    do { return try await browser.authenticate(using: page, callbackURLScheme: SignIn.scheme, preferredBrowserSession: .ephemeral) }
-                    catch ASWebAuthenticationSessionError.canceledLogin { throw SignIn.cancelled }
-                }
-            } catch is CancellationError {} catch { problem = error.localizedDescription }
+            do { try await store.signIn(with: browser) } catch is CancellationError {} catch { problem = error.localizedDescription }
             working = false
         }
     }

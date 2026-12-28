@@ -5,7 +5,7 @@ final class WatchUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false; app = XCUIApplication() }
 
     /// One press before the tests, which may do nothing. On GitHub the first press after a watch simulator starts is sometimes lost:
-    /// the button lights up, but the app never asks for the text screen. Every test still needs its own first press to work. See issue 64.
+    /// the button lights up, but the app never asks for the text screen. `testMarkDoneAndUndo` presses again if its first press did nothing; the other tests need theirs to work. See issue 64.
     override class func setUp() {
         super.setUp()
         MainActor.assumeIsolated {

@@ -5,14 +5,11 @@ struct MainWindow: View {
     @Environment(Store.self) private var store
     @Environment(\.undoManager) private var undoManager
 
-    /// "-connect YES" with sample data, so tests can see this screen without touching a real connection.
-    private static let showsConnecting = CommandLine.arguments.contains("-demo") && CommandLine.arguments.contains("-connect")
-
     var body: some View {
         @Bindable var model = model
         @Bindable var store = store
         Group {
-            if store.isConnected, !Self.showsConnecting {
+            if store.isConnected {
                 NavigationSplitView {
                     Sidebar().navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 300)
                 } content: {
@@ -40,7 +37,7 @@ struct MainWindow: View {
                         else { Button("Add task", systemImage: "plus") { model.startTask() }.help("Add a task") }
                     }
                 }
-            } else { ConnectView() }
+            } else { SignInView() }
         }
         .foregroundStyle(Color.ink)
         .frame(minWidth: 820, minHeight: 460)
@@ -131,6 +128,7 @@ private struct SyncStatus: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label(problem, systemImage: "wifi.exclamationmark").foregroundStyle(Color.overdue)
                 if let at = store.lastSync { Text("Showing tasks from \(at.formatted(.relative(presentation: .named))).").foregroundStyle(Color.inkQuiet) }
+                if store.needsSignIn { SignInButton().padding(.top, 4) }
             }.font(.caption).padding(12).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
