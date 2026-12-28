@@ -431,12 +431,27 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(AppModel.connection(in: "claude mcp add navi https://navi.emmajsadams.com/api/mcp --header \"Authorization: Bearer \(token)\""), hosted)
         XCTAssertNil(AppModel.connection(in: "http://mac.example/mcp \(token)"))
     }
+    /// A Mac can still be paired with a Navi running on a Mac, where the hosted command would cancel nothing.
+    func testDisconnectingSaysHowToCancelThisToken() {
+        let token = "navi_" + String(repeating: "c", count: 43)
+        for address in [Connection.hosted, Connection.hosted + "/"] {
+            let message = AppModel.disconnectMessage(Connection(address: address, token: token))
+            XCTAssertTrue(message.contains("run pnpm navi:hosted token prod revoke mac in"), message)
+        }
+        let own = AppModel.disconnectMessage(Connection(address: "https://mac.example.ts.net:8447/mcp", token: token))
+        XCTAssertTrue(own.contains("run pnpm navi:token revoke mac in"), own)
+        XCTAssertFalse(AppModel.disconnectMessage(nil).contains("pnpm"))
+    }
     /// What Apple checks when a build is uploaded.
     func testSaysWhatAppleAsks() throws {
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "ITSAppUsesNonExemptEncryption") as? Bool, false)
         let file = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
         let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any])
         XCTAssertEqual(info["NSPrivacyTracking"] as? Bool, false)
+        let collected = try XCTUnwrap(info["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
+        XCTAssertEqual(collected.map { $0["NSPrivacyCollectedDataType"] as? String }, ["NSPrivacyCollectedDataTypeOtherUserContent"], "tasks and notes are kept on the hosted site")
+        XCTAssertEqual(collected.first?["NSPrivacyCollectedDataTypeLinked"] as? Bool, true)
+        XCTAssertEqual(collected.first?["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
         let used = try XCTUnwrap(info["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
         XCTAssertEqual(used.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" }?["NSPrivacyAccessedAPITypeReasons"] as? [String], ["CA92.1"])
     }

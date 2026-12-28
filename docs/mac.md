@@ -19,7 +19,7 @@ On a computer set up for [the hosted Navi](hosting.md):
 
     pnpm navi:hosted token prod create mac    # prints an address and a token
 
-Copy everything it prints and press **Paste** in the app. A token copied on its own works too, and goes to the hosted Navi. The Mac needs only an internet connection. The token is kept in this Mac's Keychain. Cancel it with `pnpm navi:hosted token prod revoke mac`.
+Copy everything it prints and press **Paste** in the app. A token copied on its own works too, and goes to the hosted Navi. The Mac needs only an internet connection. The token is kept in this Mac's Keychain. Cancel it with `pnpm navi:hosted token prod revoke mac`, or `pnpm navi:token revoke mac` if this Mac is connected to a Navi running on one of your own Macs.
 
 To use a Navi running on a Mac instead, run `pnpm navi:share` once and then `pnpm navi:token create mac` there, and paste all of it. That does need Tailscale. To change from one to the other, press **Disconnect…** in Settings and connect again.
 
