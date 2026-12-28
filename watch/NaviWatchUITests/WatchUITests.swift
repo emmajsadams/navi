@@ -4,6 +4,23 @@ final class WatchUITests: XCTestCase {
     private var app: XCUIApplication!
     override func setUp() { continueAfterFailure = false; app = XCUIApplication() }
 
+    /// One press before the tests, which may do nothing. On GitHub the first press after a watch simulator starts is sometimes lost:
+    /// the button lights up, but the app never asks for the text screen. Every test still needs its own first press to work. See issue 64.
+    override class func setUp() {
+        super.setUp()
+        MainActor.assumeIsolated {
+            let app = XCUIApplication()
+            app.launchArguments = ["-demo"]
+            app.launch()
+            let add = app.buttons["Add task"].firstMatch
+            if add.waitForExistence(timeout: 60) {
+                add.tap()
+                print("Warm-up press: \(app.buttons["Done"].firstMatch.waitForExistence(timeout: 20) ? "worked" : "did nothing")")
+            } else { print("Warm-up press: the app did not open") }
+            app.terminate()
+        }
+    }
+
     @MainActor private func start(_ arguments: String...) {
         app.launchArguments = arguments
         app.launch()
@@ -75,7 +92,8 @@ final class WatchUITests: XCTestCase {
         // Xcode starts the paired iPhone if there is one. The app then waits up to 34 seconds for an answer, and says none came.
         XCTAssertTrue(app.staticTexts["Connect on your iPhone"].waitForExistence(timeout: 60))
         let problem = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Can't reach your iPhone", "Your iPhone didn't answer")
-        XCTAssertTrue(app.staticTexts.matching(problem).firstMatch.waitForExistence(timeout: 20))
+        // The app may ask again just then, which hides the message for up to 34 seconds.
+        XCTAssertTrue(app.staticTexts.matching(problem).firstMatch.waitForExistence(timeout: 45))
         shot("6-connect")
     }
 
