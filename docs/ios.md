@@ -34,7 +34,7 @@ Keeping a memory is not an MCP tool, so an AI can't approve its own suggestion. 
 
 ## iPhone Duo
 
-Open, Notes shows the list beside the note, and Tasks shows projects beside their tasks. Closed, it works like any other iPhone. Folding keeps what is open and anything you are typing. The largest iPhones get the same two columns when turned sideways. Build with Xcode 27.1 or later to fill the inner screen.
+Open, Notes shows the list beside the note, and Tasks shows projects beside their tasks. A button hides the list, at the top left of the note or tasks, or in the strip on the right when the phone is sideways. It brings the list back with the same search and place. Closed, it works like any other iPhone. Folding keeps what is open and anything you are typing. The largest iPhones get the same two columns when turned sideways. Build with Xcode 27.1 or later to fill the inner screen.
 
 ## Offline
 
@@ -65,4 +65,4 @@ GitHub's jobs for the three apps are off for now, because it has too few Mac mac
 
 It runs what the changes since `origin/main` need, as [apple-checks.sh](../scripts/apple-checks.sh) decides, in new simulators that it deletes afterwards. `--post` puts each result on the commit in GitHub. An ignored `Config/Local.xcconfig` is used if there is one, so keep only signing settings in it. Name jobs to choose them: `ios`, `duo`, `watch`, `mac`, `mac-ui`. The last one takes over the mouse and keyboard for about six minutes, so it runs only by name. Screenshots and recordings are in `build/apple-tests/<job>.xcresult`; Mac recordings show the whole screen, so check and crop them before sharing. To use GitHub's Macs again, set the repository variable `GITHUB_MAC_TESTS` to `on`.
 
-UI tests launch with `-demo`, which uses made-up data in memory; they do not prove the backend works. Locally: `xcodebuild test -project ios/Navi.xcodeproj -scheme Navi -destination 'platform=iOS Simulator,name=iPhone 17'`. Two UI tests need a phone that folds; they run only when the simulator is an iPhone Duo.
+UI tests launch with `-demo`, which uses made-up data in memory; they do not prove the backend works. Locally: `xcodebuild test -project ios/Navi.xcodeproj -scheme Navi -destination 'platform=iOS Simulator,name=iPhone 17'`. Three UI tests need a phone that folds; they run only when the simulator is an iPhone Duo.
