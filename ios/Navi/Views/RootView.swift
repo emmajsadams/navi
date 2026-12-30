@@ -67,25 +67,46 @@ struct Editing: ViewModifier {
 /// The list keeps one NavigationStack throughout. Changing containers as the phone folds, which NavigationSplitView also does, can leave no working back button.
 struct Columns<ID: Hashable, Sidebar: View, Detail: View>: View {
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.accessibilityReduceMotion) private var still
     @Binding var open: ID?
+    /// With nothing open there is only the list, so it can't be hidden.
+    var needsChoice = false
     /// Gets the list's selection when side by side. With one at all, even an empty one, rows don't open in a stack.
     @ViewBuilder let sidebar: (Binding<ID?>?) -> Sidebar
     @ViewBuilder let detail: (ID?) -> Detail
+    @State private var listHidden = false
 
     var body: some View {
-        let wide = width == .regular
+        let wide = width == .regular, hidden = wide && listHidden
         let path = wide ? [] : open.map { [$0] } ?? [] // read here, not in the binding below, or going back would change nothing on screen
-        HStack(spacing: 0) {
-            NavigationStack(path: Binding { path } set: { if !wide { open = $0.last } }) {
-                sidebar(wide ? $open : nil)
-                    .ignoresSafeArea(.container, edges: wide ? .trailing : []) // the tab bar is beside the other column
-                    .navigationDestination(for: ID.self) { detail($0) }
-            }.frame(maxWidth: wide ? 340 : .infinity)
-            if wide {
-                Line(vertical: true).ignoresSafeArea()
-                NavigationStack { detail(open) }
+        GeometryReader { space in
+            let side = max(0, min(340, (space.size.width - 1) / 2))
+            HStack(spacing: 0) {
+                NavigationStack(path: Binding { path } set: { if !wide { open = $0.last } }) {
+                    sidebar(wide ? $open : nil)
+                        .ignoresSafeArea(.container, edges: wide ? .trailing : []) // the tab bar is beside the other column
+                        .navigationDestination(for: ID.self) { detail($0) }
+                }
+                .frame(width: wide ? side : nil)
+                .padding(.leading, hidden ? -side : 0) // moved off the screen, not removed, so it comes back with its search and place
+                .accessibilityHidden(hidden)
+                if wide {
+                    Line(vertical: true).ignoresSafeArea().opacity(hidden ? 0 : 1)
+                    NavigationStack {
+                        detail(open).toolbar {
+                            ToolbarItem(placement: .topBarLeading) { Button(hidden ? "Show list" : "Hide list", systemImage: "sidebar.leading", action: toggleList).disabled(needsChoice && open == nil) }
+                        }
+                    }
+                }
             }
+            .ignoresSafeArea(.container, edges: hidden ? .leading : []) // or some of the list stays beside the camera of a phone held sideways
         }
+        .onChange(of: open == nil) { _, none in if none { listHidden = false } } // going back to the list, on a closed phone, means it is wanted
+    }
+
+    private func toggleList() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) // the search field may be about to go
+        withAnimation(still ? nil : .default) { listHidden.toggle() }
     }
 }
 

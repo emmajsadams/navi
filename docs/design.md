@@ -49,7 +49,7 @@ In an Xcode colour set, write a full component as `"1.000"`. Xcode reads `"1"` a
 - While something loads, show what is already known, such as the heading or a note's title. Plain placeholder rows appear only after a third of a second, and nothing pulses or spins.
 - One main button per screen, filled with the accent colour. Everything else is quiet. While signed out that is Sign in, except in a sheet, where it stays Save.
 - iPhone and Watch use the system font and standard controls, so text size and accessibility settings work.
-- On an open iPhone Duo, lists sit beside what they open ([#32](https://github.com/emmajsadams/navi/issues/32)).
+- On an open iPhone Duo, lists sit beside what they open ([#32](https://github.com/emmajsadams/navi/issues/32)). A button beside what is open hides the list and brings it back ([#86](https://github.com/emmajsadams/navi/issues/86)).
 
 ## Signing in
 

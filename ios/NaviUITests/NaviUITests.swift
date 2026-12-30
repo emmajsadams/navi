@@ -311,6 +311,95 @@ final class NaviUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Paint colors"].waitForExistence(timeout: 5), "Back to what was found")
         shot("duo-search-closed")
     }
+    /// Beside an open note the list takes half of the upright screen, so it can be put away.
+    @MainActor func testHidingTheListWhenTheDuoIsOpen() throws {
+        try fold(to: 180)
+        defer { XCUIDevice.shared.orientation = .portrait; try? fold(to: 0) }
+        start("-demo")
+        XCTAssertTrue(tab("Notes").waitForExistence(timeout: 20))
+        for way in [UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight] where app.windows.firstMatch.frame.height < app.windows.firstMatch.frame.width {
+            XCUIDevice.shared.orientation = way
+            Thread.sleep(forTimeInterval: 2)
+        }
+        XCTAssertGreaterThan(app.windows.firstMatch.frame.height, app.windows.firstMatch.frame.width, "Held upright")
+        tab("Notes").tap()
+        XCTAssertTrue(app.staticTexts["Trip ideas"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Hide list"].isEnabled, "With no note open the list is all there is")
+        let field = app.searchFields.firstMatch
+        field.tap(); field.typeText("i"); typed("i", in: field)
+        app.staticTexts["Trip ideas"].firstMatch.tap()
+        let words = app.staticTexts["Lighthouse walk"].firstMatch, other = app.staticTexts["Paint colors"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 5))
+        let beside = words.frame.minX
+        shot("duo-hide-1-list")
+        app.buttons["Hide list"].tap()
+        XCTAssertTrue(app.buttons["Show list"].waitForExistence(timeout: 5))
+        gone(other)
+        shot("duo-hide-2-hidden")
+        XCTAssertLessThan(words.frame.minX, 60, "The note has the whole screen, not \(beside)")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The hidden search field isn't still being typed in")
+        XCTAssertTrue(app.buttons["Edit"].isHittable)
+
+        // Closed, it is the usual single screen with a way back. Going back to the list means it shows when opened again.
+        try fold(to: 0)
+        XCTAssertTrue(words.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Show list"].exists)
+        try fold(to: 180)
+        XCTAssertTrue(app.buttons["Show list"].waitForExistence(timeout: 5), "Folding doesn't bring the list back")
+        app.buttons["Show list"].tap()
+        XCTAssertTrue(app.buttons["Hide list"].waitForExistence(timeout: 5))
+        shot("duo-hide-3-back")
+        XCTAssertTrue(other.isHittable)
+        XCTAssertEqual(field.value as? String, "i", "The search is still there")
+        XCTAssertTrue(app.cells.containing(.staticText, identifier: "Trip ideas").firstMatch.isSelected, "And what is open is still marked")
+        app.buttons["Hide list"].tap()
+        XCTAssertTrue(app.buttons["Show list"].waitForExistence(timeout: 5))
+        try fold(to: 0)
+        goBack()
+        XCTAssertTrue(other.waitForExistence(timeout: 5))
+        try fold(to: 180)
+        XCTAssertTrue(app.buttons["Hide list"].waitForExistence(timeout: 5), "With no note open there is always a list")
+        XCTAssertTrue(other.isHittable)
+
+        tab("Tasks").tap()
+        XCTAssertTrue(app.staticTexts["Studio"].waitForExistence(timeout: 5))
+        app.staticTexts["Studio"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Send the invoice"].waitForExistence(timeout: 5))
+        app.buttons["Hide list"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Show list"].waitForExistence(timeout: 5))
+        gone(app.staticTexts["Errands"].firstMatch)
+        XCTAssertTrue(app.buttons["Add task"].isHittable)
+        shot("duo-hide-4-tasks")
+    }
+    /// The largest iPhones show two columns sideways, with room kept clear beside the camera, where a hidden list must not show.
+    @MainActor func testHidingTheListOnALargePhoneSideways() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        start("-demo", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL") // big enough for two notes to scroll
+        tab("Notes").tap()
+        XCTAssertTrue(app.staticTexts["Trip ideas"].waitForExistence(timeout: 20))
+        for (name, way) in [("left", UIDeviceOrientation.landscapeLeft), ("right", .landscapeRight)] {
+            XCUIDevice.shared.orientation = way
+            guard app.buttons["Hide list"].waitForExistence(timeout: 5) else { throw XCTSkip("One column on this phone") }
+            let list = app.collectionViews.firstMatch, row = app.staticTexts["Paint colors"].firstMatch
+            app.staticTexts["Trip ideas"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
+            list.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            let place = row.frame
+            shot("large-\(name)-1-list")
+            app.buttons["Hide list"].tap()
+            XCTAssertTrue(app.buttons["Show list"].waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            shot("large-\(name)-2-hidden")
+            XCTAssertLessThanOrEqual(list.frame.maxX, 0, "Nothing of the list is left at the edge")
+            XCTAssertLessThanOrEqual(app.scrollViews.containing(.staticText, identifier: "Lighthouse walk").firstMatch.frame.minX, 1, "The note reaches the edge")
+            app.buttons["Show list"].tap()
+            XCTAssertTrue(app.buttons["Hide list"].waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertEqual(row.frame.minY, place.minY, accuracy: 1, "The list is where it was scrolled to")
+            XCTAssertEqual(row.frame.minX, place.minX, accuracy: 1)
+        }
+    }
     /// In degrees; 180 is open. By name, because older versions of Xcode that also build this don't have the hinge.
     @MainActor private func fold(to angle: Double) throws {
         let device = XCUIDevice.shared
@@ -321,6 +410,10 @@ final class NaviUITests: XCTestCase {
     @MainActor private func typed(_ words: String, in field: XCUIElement) {
         let arrived = expectation(for: NSPredicate(format: "value CONTAINS %@", words), evaluatedWith: field)
         wait(for: [arrived], timeout: 15)
+    }
+    /// Off the screen. The test still finds it there, even with its view hidden, so existing says nothing.
+    @MainActor private func gone(_ element: XCUIElement) {
+        wait(for: [expectation(for: NSPredicate(format: "isHittable == false"), evaluatedWith: element)], timeout: 10)
     }
     @MainActor private func goBack() {
         let back = app.buttons["BackButton"].firstMatch
