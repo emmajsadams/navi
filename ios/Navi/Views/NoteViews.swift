@@ -13,7 +13,7 @@ struct NotesView: View {
     private struct Editor: Identifiable { let id = UUID(); var note: Note? }
 
     var body: some View {
-        Columns(open: $openID) { selection in
+        Columns(open: $openID, needsChoice: true) { selection in
             List(selection: selection) {
                 if let problem = store.notesProblem { Label(problem, systemImage: "wifi.exclamationmark").font(.footnote).panelRow() }
                 ForEach(store.notes) { note in

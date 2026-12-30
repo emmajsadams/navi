@@ -69,6 +69,8 @@ struct Columns<ID: Hashable, Sidebar: View, Detail: View>: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.accessibilityReduceMotion) private var still
     @Binding var open: ID?
+    /// With nothing open there is only the list, so it can't be hidden.
+    var needsChoice = false
     /// Gets the list's selection when side by side. With one at all, even an empty one, rows don't open in a stack.
     @ViewBuilder let sidebar: (Binding<ID?>?) -> Sidebar
     @ViewBuilder let detail: (ID?) -> Detail
@@ -78,7 +80,7 @@ struct Columns<ID: Hashable, Sidebar: View, Detail: View>: View {
         let wide = width == .regular, hidden = wide && listHidden
         let path = wide ? [] : open.map { [$0] } ?? [] // read here, not in the binding below, or going back would change nothing on screen
         GeometryReader { space in
-            let side = min(340, (space.size.width - 1) / 2)
+            let side = max(0, min(340, (space.size.width - 1) / 2))
             HStack(spacing: 0) {
                 NavigationStack(path: Binding { path } set: { if !wide { open = $0.last } }) {
                     sidebar(wide ? $open : nil)
@@ -92,13 +94,14 @@ struct Columns<ID: Hashable, Sidebar: View, Detail: View>: View {
                     Line(vertical: true).ignoresSafeArea().opacity(hidden ? 0 : 1)
                     NavigationStack {
                         detail(open).toolbar {
-                            ToolbarItem(placement: .topBarLeading) { Button(hidden ? "Show list" : "Hide list", systemImage: "sidebar.leading", action: toggleList) }
+                            ToolbarItem(placement: .topBarLeading) { Button(hidden ? "Show list" : "Hide list", systemImage: "sidebar.leading", action: toggleList).disabled(needsChoice && open == nil) }
                         }
                     }
                 }
             }
+            .ignoresSafeArea(.container, edges: hidden ? .leading : []) // or some of the list stays beside the camera of a phone held sideways
         }
-        .onChange(of: open == nil) { _, none in if none { listHidden = false } } // or nothing would be on screen
+        .onChange(of: open == nil) { _, none in if none { listHidden = false } } // going back to the list, on a closed phone, means it is wanted
     }
 
     private func toggleList() {

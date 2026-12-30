@@ -324,6 +324,7 @@ final class NaviUITests: XCTestCase {
         XCTAssertGreaterThan(app.windows.firstMatch.frame.height, app.windows.firstMatch.frame.width, "Held upright")
         tab("Notes").tap()
         XCTAssertTrue(app.staticTexts["Trip ideas"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Hide list"].isEnabled, "With no note open the list is all there is")
         let field = app.searchFields.firstMatch
         field.tap(); field.typeText("i"); typed("i", in: field)
         app.staticTexts["Trip ideas"].firstMatch.tap()
@@ -350,6 +351,7 @@ final class NaviUITests: XCTestCase {
         shot("duo-hide-3-back")
         XCTAssertTrue(other.isHittable)
         XCTAssertEqual(field.value as? String, "i", "The search is still there")
+        XCTAssertTrue(app.cells.containing(.staticText, identifier: "Trip ideas").firstMatch.isSelected, "And what is open is still marked")
         app.buttons["Hide list"].tap()
         XCTAssertTrue(app.buttons["Show list"].waitForExistence(timeout: 5))
         try fold(to: 0)
@@ -368,6 +370,35 @@ final class NaviUITests: XCTestCase {
         gone(app.staticTexts["Errands"].firstMatch)
         XCTAssertTrue(app.buttons["Add task"].isHittable)
         shot("duo-hide-4-tasks")
+    }
+    /// The largest iPhones show two columns sideways, with room kept clear beside the camera, where a hidden list must not show.
+    @MainActor func testHidingTheListOnALargePhoneSideways() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        start("-demo", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL") // big enough for two notes to scroll
+        tab("Notes").tap()
+        XCTAssertTrue(app.staticTexts["Trip ideas"].waitForExistence(timeout: 20))
+        for (name, way) in [("left", UIDeviceOrientation.landscapeLeft), ("right", .landscapeRight)] {
+            XCUIDevice.shared.orientation = way
+            guard app.buttons["Hide list"].waitForExistence(timeout: 5) else { throw XCTSkip("One column on this phone") }
+            let list = app.collectionViews.firstMatch, row = app.staticTexts["Paint colors"].firstMatch
+            app.staticTexts["Trip ideas"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Lighthouse walk"].waitForExistence(timeout: 5))
+            list.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            let place = row.frame
+            shot("large-\(name)-1-list")
+            app.buttons["Hide list"].tap()
+            XCTAssertTrue(app.buttons["Show list"].waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            shot("large-\(name)-2-hidden")
+            XCTAssertLessThanOrEqual(list.frame.maxX, 0, "Nothing of the list is left at the edge")
+            XCTAssertLessThanOrEqual(app.scrollViews.containing(.staticText, identifier: "Lighthouse walk").firstMatch.frame.minX, 1, "The note reaches the edge")
+            app.buttons["Show list"].tap()
+            XCTAssertTrue(app.buttons["Hide list"].waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertEqual(row.frame.minY, place.minY, accuracy: 1, "The list is where it was scrolled to")
+            XCTAssertEqual(row.frame.minX, place.minX, accuracy: 1)
+        }
     }
     /// In degrees; 180 is open. By name, because older versions of Xcode that also build this don't have the hinge.
     @MainActor private func fold(to angle: Double) throws {
